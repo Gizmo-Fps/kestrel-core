@@ -18,6 +18,17 @@ pub struct Database {
 }
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct GuestLinkRecord {
+    pub id: Uuid,
+    pub server_id: Uuid,
+    pub token: String,
+    pub label: String,
+    pub created_by: String,
+    pub expires_at: DateTime<Utc>,
+    pub created_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct AuditLogEntry {
     pub id: Uuid,
     pub actor_username: String,
@@ -289,6 +300,23 @@ impl Database {
             CREATE TABLE IF NOT EXISTS panel_settings (
                 key TEXT PRIMARY KEY NOT NULL,
                 value_json TEXT NOT NULL
+            );
+            "#,
+        )
+        .execute(&self.pool)
+        .await?;
+
+        sqlx::query(
+            r#"
+            CREATE TABLE IF NOT EXISTS guest_links (
+                id TEXT PRIMARY KEY NOT NULL,
+                server_id TEXT NOT NULL,
+                token TEXT UNIQUE NOT NULL,
+                label TEXT NOT NULL,
+                created_by TEXT NOT NULL,
+                expires_at TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                FOREIGN KEY (server_id) REFERENCES servers(id) ON DELETE CASCADE
             );
             "#,
         )
@@ -1152,6 +1180,71 @@ impl Database {
         .await?;
         Ok(())
     }
+
+    // ---- Guest Links (Phase 9) ----
+
+    pub async fn insert_guest_link(&self, link: &GuestLinkRecord) -> Result<()> {
+        sqlx::query(
+            "INSERT INTO guest_links (id, server_id, token, label, created_by, expires_at, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+        )
+        .bind(link.id.to_string())
+        .bind(link.server_id.to_string())
+        .bind(&link.token)
+        .bind(&link.label)
+        .bind(&link.created_by)
+        .bind(link.expires_at.to_rfc3339())
+        .bind(link.created_at.to_rfc3339())
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    pub async fn list_guest_links(&self, server_id: Uuid) -> Result<Vec<GuestLinkRecord>> {
+        let rows = sqlx::query(
+            "SELECT id, server_id, token, label, created_by, expires_at, created_at FROM guest_links WHERE server_id = ?1 ORDER BY created_at DESC",
+        )
+        .bind(server_id.to_string())
+        .fetch_all(&self.pool)
+        .await?;
+
+        rows.into_iter().map(row_to_guest_link).collect()
+    }
+
+    pub async fn get_guest_link_by_token(&self, token: &str) -> Result<Option<GuestLinkRecord>> {
+        let row = sqlx::query(
+            "SELECT id, server_id, token, label, created_by, expires_at, created_at FROM guest_links WHERE token = ?1",
+        )
+        .bind(token)
+        .fetch_optional(&self.pool)
+        .await?;
+
+        row.map(row_to_guest_link).transpose()
+    }
+
+    pub async fn delete_guest_link(&self, server_id: Uuid, id: Uuid) -> Result<u64> {
+        let res = sqlx::query("DELETE FROM guest_links WHERE id = ?1 AND server_id = ?2")
+            .bind(id.to_string())
+            .bind(server_id.to_string())
+            .execute(&self.pool)
+            .await?;
+        Ok(res.rows_affected())
+    }
+}
+
+fn row_to_guest_link(r: sqlx::sqlite::SqliteRow) -> Result<GuestLinkRecord> {
+    let id: String = r.try_get("id")?;
+    let server_id: String = r.try_get("server_id")?;
+    let expires: String = r.try_get("expires_at")?;
+    let created: String = r.try_get("created_at")?;
+    Ok(GuestLinkRecord {
+        id: Uuid::parse_str(&id)?,
+        server_id: Uuid::parse_str(&server_id)?,
+        token: r.try_get("token")?,
+        label: r.try_get("label")?,
+        created_by: r.try_get("created_by")?,
+        expires_at: DateTime::parse_from_rfc3339(&expires)?.with_timezone(&Utc),
+        created_at: DateTime::parse_from_rfc3339(&created)?.with_timezone(&Utc),
+    })
 }
 
 fn row_to_subuser(r: sqlx::sqlite::SqliteRow) -> Result<ServerSubuser> {

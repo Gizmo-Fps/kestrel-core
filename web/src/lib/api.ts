@@ -210,6 +210,42 @@ export interface AuditLogEntry {
   created_at: string;
 }
 
+export interface GuestLink {
+  id: string;
+  server_id: string;
+  token: string;
+  label: string;
+  created_by: string;
+  expires_at: string;
+  created_at: string;
+}
+
+export interface DoctorFinding {
+  code: string;
+  title: string;
+  explanation: string;
+  fix_action?: string | null;
+  fix_label?: string | null;
+}
+
+export interface PublicStatusResponse {
+  brand: string;
+  nodes_total: number;
+  nodes_online: number;
+  servers_total: number;
+  servers_online: number;
+  nodes: { id: string; name: string; status: string; last_seen_at: string | null }[];
+  servers: {
+    id: string;
+    name: string;
+    node_name: string;
+    state: string;
+    memory_mb: number;
+    cpu_percent: number;
+  }[];
+  updated_at: string;
+}
+
 const TOKEN_KEY = 'kestrel_token';
 
 export function getStoredToken(): string | null {
@@ -516,6 +552,53 @@ export const api = {
       method: 'PUT',
       body: JSON.stringify(body),
     }),
+
+  // Phase 9: Innovations (Public Status, Guest Links, Doctor, Auto-Sleep)
+  publicStatus: () => request<PublicStatusResponse>('/api/public/status'),
+  listGuestLinks: (serverId: string) =>
+    request<GuestLink[]>(`/api/servers/${serverId}/guest-links`),
+  createGuestLink: (serverId: string, label: string, minutes: number) =>
+    request<GuestLink>(`/api/servers/${serverId}/guest-links`, {
+      method: 'POST',
+      body: JSON.stringify({ label, minutes }),
+    }),
+  deleteGuestLink: (serverId: string, linkId: string) =>
+    request<void>(`/api/servers/${serverId}/guest-links/${linkId}`, { method: 'DELETE' }),
+  resolveGuestLink: (token: string) =>
+    request<{
+      label: string;
+      expires_at: string;
+      server: { id: string; name: string; image: string; state: string };
+      console: { token: string; ws_url: string };
+    }>(`/api/public/guest/${encodeURIComponent(token)}`),
+  doctorAnalyze: (serverId: string, logSample: string) =>
+    request<{ healthy: boolean; findings: DoctorFinding[] }>(
+      `/api/servers/${serverId}/doctor/analyze`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ log_sample: logSample }),
+      }
+    ),
+  doctorFix: (serverId: string, action: string) =>
+    request<{ fixed: boolean; action: string }>(`/api/servers/${serverId}/doctor/fix`, {
+      method: 'POST',
+      body: JSON.stringify({ action }),
+    }),
+  getAutosleep: (serverId: string) =>
+    request<{ enabled: boolean; idle_minutes: number; wake_on_join: boolean }>(
+      `/api/servers/${serverId}/autosleep`
+    ),
+  saveAutosleep: (
+    serverId: string,
+    body: { enabled: boolean; idle_minutes: number; wake_on_join: boolean }
+  ) =>
+    request<{ enabled: boolean; idle_minutes: number; wake_on_join: boolean }>(
+      `/api/servers/${serverId}/autosleep`,
+      {
+        method: 'PUT',
+        body: JSON.stringify(body),
+      }
+    ),
 };
 
 export function formatBytes(bytes: number): string {

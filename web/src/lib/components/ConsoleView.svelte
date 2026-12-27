@@ -3,6 +3,7 @@
   import { Terminal } from '@xterm/xterm';
   import { FitAddon } from '@xterm/addon-fit';
   import { api, formatBytes, type Server, type ServerStats } from '../api';
+  import DoctorView from './DoctorView.svelte';
   import FileManagerView from './FileManagerView.svelte';
   import ModsView from './ModsView.svelte';
   import ServerAdminTab from './ServerAdminTab.svelte';
@@ -16,7 +17,7 @@
 
   let { server, onBack, onRefresh }: Props = $props();
   let subTab = $state<
-    'console' | 'files' | 'mods' | 'backups' | 'schedules' | 'subusers' | 'network'
+    'console' | 'files' | 'mods' | 'doctor' | 'backups' | 'schedules' | 'subusers' | 'network'
   >('console');
 
   let termContainer: HTMLDivElement | undefined = $state();
@@ -244,6 +245,14 @@
       Mods & Plugins
     </button>
     <button
+      onclick={() => (subTab = 'doctor')}
+      class="rounded-lg px-3.5 py-1.5 text-xs font-semibold transition {subTab === 'doctor'
+        ? 'bg-[#06B6D4]/15 text-[#06B6D4] border border-[#06B6D4]/30'
+        : 'text-slate-400 hover:text-white'}"
+    >
+      Doctor & Partage
+    </button>
+    <button
       onclick={() => (subTab = 'backups')}
       class="rounded-lg px-3.5 py-1.5 text-xs font-semibold transition {subTab === 'backups'
         ? 'bg-[#F97316]/15 text-[#F97316] border border-[#F97316]/30'
@@ -281,6 +290,8 @@
     <FileManagerView serverId={server.id} />
   {:else if subTab === 'mods'}
     <ModsView serverId={server.id} />
+  {:else if subTab === 'doctor'}
+    <DoctorView serverId={server.id} />
   {:else if subTab === 'backups' || subTab === 'schedules' || subTab === 'subusers' || subTab === 'network'}
     <ServerAdminTab {server} section={subTab} />
   {:else}

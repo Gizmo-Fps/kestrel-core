@@ -119,6 +119,15 @@ Pensé aussi bien pour un **usage personnel** que pour les **communautés**, Kes
 | Connexion externe (OAuth2 Discord / GitHub) | 🟢 Terminé |
 | Interface multi-langue (Français / Anglais) et mode application mobile (PWA) | 🟢 Terminé |
 
+### Phase 9 — Innovations Exclusives Kestrel Core
+| Étape | État |
+| :--- | :---: |
+| Palette de commandes universelle (`Ctrl + K`) pour piloter tout le panel au clavier | 🟢 Terminé |
+| **Kestrel Mesh** : carte topologique interactive en direct du cluster et des serveurs | 🟢 Terminé |
+| **Kestrel Doctor** : diagnostic intelligent des crashs avec correction en un clic | 🟢 Terminé |
+| **Guest Links** : partage temporaire et sécurisé d'une console sans créer de compte | 🟢 Terminé |
+| **Auto-Sleep & Wake-on-Join** + vitrine publique communautaire (`/status`) | 🟢 Terminé |
+
 ---
 
 <p align="center">

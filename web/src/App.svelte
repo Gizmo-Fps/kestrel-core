@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onDestroy, onMount } from 'svelte';
   import {
     api,
     getStoredToken,
@@ -11,11 +11,14 @@
   } from './lib/api';
   import AdminView from './lib/components/AdminView.svelte';
   import AuthScreen from './lib/components/AuthScreen.svelte';
+  import CommandPalette from './lib/components/CommandPalette.svelte';
   import ConsoleView from './lib/components/ConsoleView.svelte';
   import EggsView from './lib/components/EggsView.svelte';
   import IntegrationsView from './lib/components/IntegrationsView.svelte';
+  import KestrelMeshView from './lib/components/KestrelMeshView.svelte';
   import NodesView from './lib/components/NodesView.svelte';
   import ProfileView from './lib/components/ProfileView.svelte';
+  import PublicStatusView from './lib/components/PublicStatusView.svelte';
 
   let user = $state<UserPublic | null>(null);
   let checkingAuth = $state(true);
@@ -23,12 +26,35 @@
   // Separate User Mode vs Admin Mode (Admin Mode only accessible from bottom-left profile popup)
   let adminMode = $state(false);
   let profileMenuOpen = $state(false);
+  let cmdPaletteOpen = $state(false);
+  let publicStatusRoute = $state(window.location.pathname === '/status');
   let lang = $state<'fr' | 'en'>((localStorage.getItem('kestrel_lang') as 'fr' | 'en') || 'fr');
-  let tab = $state<'servers' | 'profile' | 'admin' | 'nodes' | 'eggs' | 'integrations'>('servers');
+  let tab = $state<
+    'servers' | 'mesh' | 'status' | 'profile' | 'admin' | 'nodes' | 'eggs' | 'integrations'
+  >('servers');
 
   function toggleLang() {
     lang = lang === 'fr' ? 'en' : 'fr';
     localStorage.setItem('kestrel_lang', lang);
+  }
+
+  function onGlobalKeydown(e: KeyboardEvent) {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      cmdPaletteOpen = !cmdPaletteOpen;
+    }
+  }
+
+  function handlePaletteNavigate(
+    dest: 'servers' | 'mesh' | 'status' | 'profile' | 'admin' | 'nodes' | 'eggs' | 'integrations'
+  ) {
+    selectedServer = null;
+    if (dest === 'admin' || dest === 'nodes' || dest === 'eggs' || dest === 'integrations') {
+      adminMode = true;
+    } else {
+      adminMode = false;
+    }
+    tab = dest;
   }
   let selectedServer = $state<Server | null>(null);
 
@@ -72,6 +98,7 @@
   }
 
   onMount(async () => {
+    window.addEventListener('keydown', onGlobalKeydown);
     if (getStoredToken()) {
       try {
         user = await api.me();
@@ -81,6 +108,10 @@
       }
     }
     checkingAuth = false;
+  });
+
+  onDestroy(() => {
+    window.removeEventListener('keydown', onGlobalKeydown);
   });
 
   async function handleAuthenticated(u: UserPublic) {
@@ -149,7 +180,14 @@
   }
 </script>
 
-{#if checkingAuth}
+{#if publicStatusRoute}
+  <PublicStatusView
+    onBack={() => {
+      publicStatusRoute = false;
+      window.history.pushState({}, '', '/');
+    }}
+  />
+{:else if checkingAuth}
   <div class="flex min-h-screen items-center justify-center text-sm text-slate-300">
     <div class="flex items-center gap-3">
       <img src="/logo.jpg" alt="Kestrel Core" class="h-10 w-10 rounded-xl animate-pulse" />
@@ -162,7 +200,7 @@
   <div class="flex min-h-screen">
     <!-- Sidebar -->
     <aside class="flex w-72 flex-col border-r border-slate-800/90 bg-[#080C15]/95 p-5 backdrop-blur-xl">
-      <div class="mb-7 flex items-center gap-3.5 px-1">
+      <div class="mb-5 flex items-center gap-3.5 px-1">
         <div class="relative">
           <div class="absolute -inset-0.5 rounded-2xl bg-gradient-to-br from-[#F97316] to-[#06B6D4] opacity-75 blur-[3px]"></div>
           <img
@@ -180,6 +218,15 @@
           </div>
         </div>
       </div>
+
+      <!-- Command Palette Quick Trigger (Ctrl+K) -->
+      <button
+        onclick={() => (cmdPaletteOpen = true)}
+        class="mb-5 flex w-full items-center justify-between rounded-xl border border-slate-800 bg-[#0B0F17]/90 px-3.5 py-2 text-xs text-slate-400 transition hover:border-[#F97316]/50 hover:text-white"
+      >
+        <span>{lang === 'fr' ? 'Commande rapide...' : 'Quick command...'}</span>
+        <span class="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] text-[#06B6D4]">Ctrl+K</span>
+      </button>
 
       <nav class="flex-1 space-y-2">
         {#if adminMode && user.role === 'admin'}
@@ -291,6 +338,39 @@
               {servers.length}
             </span>
           </button>
+
+          <button
+            onclick={() => {
+              tab = 'mesh';
+              selectedServer = null;
+            }}
+            class="flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-semibold transition {tab ===
+            'mesh'
+              ? 'bg-gradient-to-r from-[#06B6D4]/25 to-cyan-600/10 text-white border border-[#06B6D4]/45 shadow-[0_0_20px_-6px_rgba(6,182,212,0.5)]'
+              : 'text-slate-400 hover:bg-slate-800/60 hover:text-white'}"
+          >
+            <span class="flex items-center gap-2.5">
+              <span class="h-2 w-2 rounded-full bg-[#06B6D4]"></span>
+              Kestrel Mesh
+            </span>
+            <span class="rounded-md bg-[#06B6D4]/20 px-1.5 py-0.5 font-mono text-[10px] text-[#06B6D4]">LIVE</span>
+          </button>
+
+          <button
+            onclick={() => {
+              tab = 'status';
+              selectedServer = null;
+            }}
+            class="flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-semibold transition {tab ===
+            'status'
+              ? 'bg-gradient-to-r from-[#F97316]/20 to-[#06B6D4]/15 text-white border border-[#06B6D4]/40'
+              : 'text-slate-400 hover:bg-slate-800/60 hover:text-white'}"
+          >
+            <span class="flex items-center gap-2.5">
+              <span class="h-2 w-2 rounded-full bg-[#FB923C]"></span>
+              Statut Public
+            </span>
+          </button>
         {/if}
       </nav>
 
@@ -371,6 +451,14 @@
           onBack={() => (selectedServer = null)}
           onRefresh={refreshAll}
         />
+      {:else if tab === 'mesh'}
+        <KestrelMeshView
+          {nodes}
+          {servers}
+          onOpenServer={(s) => (selectedServer = s)}
+        />
+      {:else if tab === 'status'}
+        <PublicStatusView onBack={() => (tab = 'servers')} />
       {:else if tab === 'profile'}
         <ProfileView {user} onUserUpdated={(u) => (user = u)} />
       {:else if adminMode && user.role === 'admin' && tab === 'admin'}
@@ -538,4 +626,13 @@
       {/if}
     </main>
   </div>
+
+  <CommandPalette
+    open={cmdPaletteOpen}
+    {user}
+    {servers}
+    onClose={() => (cmdPaletteOpen = false)}
+    onSelectServer={(s) => (selectedServer = s)}
+    onNavigate={handlePaletteNavigate}
+  />
 {/if}
