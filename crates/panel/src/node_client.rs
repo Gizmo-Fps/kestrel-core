@@ -2,6 +2,10 @@ use anyhow::{anyhow, Result};
 use chrono::Utc;
 use kestrel_shared::{
     auth::{sign_request, HEADER_NODE_ID, HEADER_SIGNATURE, HEADER_TIMESTAMP},
+    files::{
+        CompressRequest, DecompressRequest, FileEntry, MkdirRequest, RenameFileRequest,
+        WriteFileRequest,
+    },
     node::Node,
     protocol::{
         DaemonPowerRequest, DaemonServerCreateRequest, DaemonServerStatusResponse,
@@ -102,4 +106,151 @@ impl NodeClient {
             .await?;
         Ok(())
     }
+
+    pub async fn list_files(
+        &self,
+        node: &Node,
+        secret: &str,
+        server_id: Uuid,
+        rel_path: &str,
+    ) -> Result<Vec<FileEntry>> {
+        let path = format!(
+            "/api/servers/{}/files?path={}",
+            server_id,
+            url_encode(rel_path)
+        );
+        let resp = self
+            .send_signed(node, secret, Method::GET, &path, Vec::new())
+            .await?;
+        Ok(resp.json().await?)
+    }
+
+    pub async fn read_file(
+        &self,
+        node: &Node,
+        secret: &str,
+        server_id: Uuid,
+        rel_path: &str,
+    ) -> Result<String> {
+        let path = format!(
+            "/api/servers/{}/files/content?path={}",
+            server_id,
+            url_encode(rel_path)
+        );
+        let resp = self
+            .send_signed(node, secret, Method::GET, &path, Vec::new())
+            .await?;
+        let val: serde_json::Value = resp.json().await?;
+        Ok(val
+            .get("content")
+            .and_then(|v| v.as_str())
+            .unwrap_or_default()
+            .to_string())
+    }
+
+    pub async fn write_file(
+        &self,
+        node: &Node,
+        secret: &str,
+        server_id: Uuid,
+        payload: &WriteFileRequest,
+    ) -> Result<()> {
+        let path = format!("/api/servers/{}/files/content", server_id);
+        let body = serde_json::to_vec(payload)?;
+        self.send_signed(node, secret, Method::PUT, &path, body)
+            .await?;
+        Ok(())
+    }
+
+    pub async fn mkdir_file(
+        &self,
+        node: &Node,
+        secret: &str,
+        server_id: Uuid,
+        payload: &MkdirRequest,
+    ) -> Result<()> {
+        let path = format!("/api/servers/{}/files/mkdir", server_id);
+        let body = serde_json::to_vec(payload)?;
+        self.send_signed(node, secret, Method::POST, &path, body)
+            .await?;
+        Ok(())
+    }
+
+    pub async fn rename_file(
+        &self,
+        node: &Node,
+        secret: &str,
+        server_id: Uuid,
+        payload: &RenameFileRequest,
+    ) -> Result<()> {
+        let path = format!("/api/servers/{}/files/rename", server_id);
+        let body = serde_json::to_vec(payload)?;
+        self.send_signed(node, secret, Method::POST, &path, body)
+            .await?;
+        Ok(())
+    }
+
+    pub async fn delete_file(
+        &self,
+        node: &Node,
+        secret: &str,
+        server_id: Uuid,
+        rel_path: &str,
+    ) -> Result<()> {
+        let path = format!(
+            "/api/servers/{}/files?path={}",
+            server_id,
+            url_encode(rel_path)
+        );
+        self.send_signed(node, secret, Method::DELETE, &path, Vec::new())
+            .await?;
+        Ok(())
+    }
+
+    pub async fn compress_files(
+        &self,
+        node: &Node,
+        secret: &str,
+        server_id: Uuid,
+        payload: &CompressRequest,
+    ) -> Result<String> {
+        let path = format!("/api/servers/{}/files/compress", server_id);
+        let body = serde_json::to_vec(payload)?;
+        let resp = self
+            .send_signed(node, secret, Method::POST, &path, body)
+            .await?;
+        let val: serde_json::Value = resp.json().await?;
+        Ok(val
+            .get("archive")
+            .and_then(|v| v.as_str())
+            .unwrap_or_default()
+            .to_string())
+    }
+
+    pub async fn decompress_files(
+        &self,
+        node: &Node,
+        secret: &str,
+        server_id: Uuid,
+        payload: &DecompressRequest,
+    ) -> Result<()> {
+        let path = format!("/api/servers/{}/files/decompress", server_id);
+        let body = serde_json::to_vec(payload)?;
+        self.send_signed(node, secret, Method::POST, &path, body)
+            .await?;
+        Ok(())
+    }
+}
+
+fn url_encode(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    for b in input.bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' | b'/' => {
+                out.push(b as char);
+            }
+            _ => out.push_str(&format!("%{:02X}", b)),
+        }
+    }
+    out
 }

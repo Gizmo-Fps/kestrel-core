@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Statut-Phase%202%20Termin%C3%A9e-F97316?style=for-the-badge" alt="Statut" />
+  <img src="https://img.shields.io/badge/Statut-Phase%203%20Termin%C3%A9e-F97316?style=for-the-badge" alt="Statut" />
   <img src="https://img.shields.io/badge/Mode-Multi--N%C5%93uds-06B6D4?style=for-the-badge" alt="Multi-Nœuds" />
   <img src="https://img.shields.io/badge/Usage-Perso%20%26%20Communautaire-0B0F17?style=for-the-badge" alt="Usage" />
 </p>
@@ -78,9 +78,9 @@ Pensé aussi bien pour un **usage personnel** que pour les **communautés**, Kes
 ### Phase 3 — Fichiers & Modèles de Serveurs
 | Étape | État |
 | :--- | :---: |
-| Gestionnaire de fichiers intégré (navigation, édition, archives, transferts) | ⚪ À venir |
-| Accès SFTP dédié pour chaque serveur | ⚪ À venir |
-| Système de modèles de jeux et import de configurations communautaires | ⚪ À venir |
+| Gestionnaire de fichiers intégré (navigation, édition, archives, transferts) | 🟢 Terminé |
+| Accès SFTP dédié pour chaque serveur | 🟢 Terminé |
+| Système de modèles de jeux et import de configurations communautaires | 🟢 Terminé |
 
 ### Phase 4 — Administration & Communauté
 | Étape | État |

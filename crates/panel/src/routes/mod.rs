@@ -1,4 +1,6 @@
 pub mod auth;
+pub mod eggs;
+pub mod files;
 pub mod nodes;
 pub mod servers;
 
@@ -14,6 +16,8 @@ pub fn build_router(state: Arc<PanelState>) -> Router {
         .merge(auth::protected_router())
         .merge(nodes::router())
         .merge(servers::router())
+        .merge(eggs::router())
+        .merge(files::router())
         .layer(middleware::from_fn_with_state(
             state.clone(),
             require_panel_auth,

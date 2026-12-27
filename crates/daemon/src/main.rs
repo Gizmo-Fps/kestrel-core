@@ -1,6 +1,7 @@
 mod auth;
 mod config;
 mod docker;
+mod files;
 mod routes;
 mod state;
 mod ws;

@@ -1,6 +1,7 @@
 use anyhow::Result;
 use chrono::{DateTime, Utc};
 use kestrel_shared::{
+    egg::{EggTemplate, EggVariable},
     node::{Node, NodeStatus},
     protocol::UserPublic,
     server::{PortMapping, ResourceLimits, Server, ServerState},
@@ -120,7 +121,153 @@ impl Database {
         .execute(&self.pool)
         .await?;
 
+        sqlx::query(
+            r#"
+            CREATE TABLE IF NOT EXISTS eggs (
+                id TEXT PRIMARY KEY NOT NULL,
+                name TEXT NOT NULL,
+                author TEXT NOT NULL,
+                description TEXT NOT NULL,
+                docker_image TEXT NOT NULL,
+                startup_command TEXT NOT NULL,
+                stop_command TEXT NOT NULL,
+                variables_json TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            );
+            "#,
+        )
+        .execute(&self.pool)
+        .await?;
+
+        self.seed_default_eggs().await?;
         Ok(())
+    }
+
+    async fn seed_default_eggs(&self) -> Result<()> {
+        let row = sqlx::query("SELECT COUNT(*) as cnt FROM eggs")
+            .fetch_one(&self.pool)
+            .await?;
+        let count: i64 = row.try_get("cnt")?;
+        if count > 0 {
+            return Ok(());
+        }
+
+        let defaults = vec![
+            EggTemplate {
+                id: Uuid::new_v4(),
+                name: "Minecraft Paper".into(),
+                author: "Kestrel Core".into(),
+                description: "Serveur Minecraft haute performance basé sur PaperMC.".into(),
+                docker_image: "itzg/minecraft-server:java21".into(),
+                startup_command: "java -Xms256M -Xmx{{SERVER_MEMORY}}M -jar server.jar --nogui".into(),
+                stop_command: "stop".into(),
+                variables: vec![
+                    EggVariable {
+                        name: "EULA".into(),
+                        description: "Accepter l'EULA Minecraft".into(),
+                        env_variable: "EULA".into(),
+                        default_value: "TRUE".into(),
+                        user_viewable: true,
+                        user_editable: true,
+                        rules: "required|string".into(),
+                    },
+                    EggVariable {
+                        name: "Type".into(),
+                        description: "Type de serveur (PAPER, PURPUR, VANILLA)".into(),
+                        env_variable: "TYPE".into(),
+                        default_value: "PAPER".into(),
+                        user_viewable: true,
+                        user_editable: true,
+                        rules: "required|string".into(),
+                    },
+                ],
+                created_at: Utc::now(),
+            },
+            EggTemplate {
+                id: Uuid::new_v4(),
+                name: "Node.js / Bot Discord".into(),
+                author: "Kestrel Core".into(),
+                description: "Runtime Node.js 22 léger pour bots Discord et APIs.".into(),
+                docker_image: "node:22-alpine".into(),
+                startup_command: "node {{MAIN_FILE}}".into(),
+                stop_command: "^C".into(),
+                variables: vec![EggVariable {
+                    name: "Fichier principal".into(),
+                    description: "Point d'entrée JS/TS".into(),
+                    env_variable: "MAIN_FILE".into(),
+                    default_value: "index.js".into(),
+                    user_viewable: true,
+                    user_editable: true,
+                    rules: "required|string".into(),
+                }],
+                created_at: Utc::now(),
+            },
+            EggTemplate {
+                id: Uuid::new_v4(),
+                name: "Python Application".into(),
+                author: "Kestrel Core".into(),
+                description: "Environnement Python 3.12 isolé pour bots et services.".into(),
+                docker_image: "python:3.12-slim".into(),
+                startup_command: "python {{MAIN_FILE}}".into(),
+                stop_command: "^C".into(),
+                variables: vec![EggVariable {
+                    name: "Script Python".into(),
+                    description: "Script à exécuter au démarrage".into(),
+                    env_variable: "MAIN_FILE".into(),
+                    default_value: "main.py".into(),
+                    user_viewable: true,
+                    user_editable: true,
+                    rules: "required|string".into(),
+                }],
+                created_at: Utc::now(),
+            },
+        ];
+
+        for egg in defaults {
+            self.insert_egg(&egg).await?;
+        }
+        Ok(())
+    }
+
+    // ---- Eggs / Templates ----
+
+    pub async fn insert_egg(&self, egg: &EggTemplate) -> Result<()> {
+        sqlx::query(
+            r#"
+            INSERT INTO eggs (id, name, author, description, docker_image, startup_command, stop_command, variables_json, created_at)
+            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+            "#,
+        )
+        .bind(egg.id.to_string())
+        .bind(&egg.name)
+        .bind(&egg.author)
+        .bind(&egg.description)
+        .bind(&egg.docker_image)
+        .bind(&egg.startup_command)
+        .bind(&egg.stop_command)
+        .bind(serde_json::to_string(&egg.variables)?)
+        .bind(egg.created_at.to_rfc3339())
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    pub async fn list_eggs(&self) -> Result<Vec<EggTemplate>> {
+        let rows = sqlx::query(
+            "SELECT id, name, author, description, docker_image, startup_command, stop_command, variables_json, created_at FROM eggs ORDER BY created_at DESC",
+        )
+        .fetch_all(&self.pool)
+        .await?;
+
+        rows.into_iter().map(row_to_egg).collect()
+    }
+
+    pub async fn delete_egg(&self, id: Uuid) -> Result<u64> {
+        let res = sqlx::query("DELETE FROM eggs WHERE id = ?1")
+            .bind(id.to_string())
+            .execute(&self.pool)
+            .await?;
+        Ok(res.rows_affected())
     }
 
     // ---- Users ----
@@ -330,6 +477,23 @@ impl Database {
             .await?;
         Ok(res.rows_affected())
     }
+}
+
+fn row_to_egg(r: sqlx::sqlite::SqliteRow) -> Result<EggTemplate> {
+    let id: String = r.try_get("id")?;
+    let vars_json: String = r.try_get("variables_json")?;
+    let created_str: String = r.try_get("created_at")?;
+    Ok(EggTemplate {
+        id: Uuid::parse_str(&id)?,
+        name: r.try_get("name")?,
+        author: r.try_get("author")?,
+        description: r.try_get("description")?,
+        docker_image: r.try_get("docker_image")?,
+        startup_command: r.try_get("startup_command")?,
+        stop_command: r.try_get("stop_command")?,
+        variables: serde_json::from_str::<Vec<EggVariable>>(&vars_json)?,
+        created_at: DateTime::parse_from_rfc3339(&created_str)?.with_timezone(&Utc),
+    })
 }
 
 fn row_to_user(r: sqlx::sqlite::SqliteRow) -> Result<UserRecord> {

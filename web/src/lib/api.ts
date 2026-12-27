@@ -71,6 +71,43 @@ export interface TotpSetupResponse {
   otpauth_url: string;
 }
 
+export interface FileEntry {
+  name: string;
+  path: string;
+  is_dir: boolean;
+  size: number;
+  modified_at: string | null;
+}
+
+export interface SftpDetails {
+  host: string;
+  port: number;
+  username: string;
+  sftp_url: string;
+}
+
+export interface EggVariable {
+  name: string;
+  description: string;
+  env_variable: string;
+  default_value: string;
+  user_viewable: boolean;
+  user_editable: boolean;
+  rules: string;
+}
+
+export interface EggTemplate {
+  id: string;
+  name: string;
+  author: string;
+  description: string;
+  docker_image: string;
+  startup_command: string;
+  stop_command: string;
+  variables: EggVariable[];
+  created_at: string;
+}
+
 const TOKEN_KEY = 'kestrel_token';
 
 export function getStoredToken(): string | null {
@@ -170,6 +207,65 @@ export const api = {
   deleteServer: (id: string) => request<void>(`/api/servers/${id}`, { method: 'DELETE' }),
   consoleToken: (id: string) =>
     request<ConsoleTokenResponse>(`/api/servers/${id}/console-token`, { method: 'POST' }),
+
+  // Files & SFTP
+  listFiles: (serverId: string, path = '') =>
+    request<FileEntry[]>(`/api/servers/${serverId}/files?path=${encodeURIComponent(path)}`),
+  readFile: (serverId: string, path: string) =>
+    request<{ content: string }>(
+      `/api/servers/${serverId}/files/content?path=${encodeURIComponent(path)}`
+    ),
+  writeFile: (serverId: string, path: string, content: string) =>
+    request<void>(`/api/servers/${serverId}/files/content`, {
+      method: 'PUT',
+      body: JSON.stringify({ path, content }),
+    }),
+  mkdirFile: (serverId: string, path: string) =>
+    request<void>(`/api/servers/${serverId}/files/mkdir`, {
+      method: 'POST',
+      body: JSON.stringify({ path }),
+    }),
+  renameFile: (serverId: string, from: string, to: string) =>
+    request<void>(`/api/servers/${serverId}/files/rename`, {
+      method: 'POST',
+      body: JSON.stringify({ from, to }),
+    }),
+  deleteFile: (serverId: string, path: string) =>
+    request<void>(`/api/servers/${serverId}/files?path=${encodeURIComponent(path)}`, {
+      method: 'DELETE',
+    }),
+  compressFiles: (serverId: string, root: string, files: string[]) =>
+    request<{ archive: string }>(`/api/servers/${serverId}/files/compress`, {
+      method: 'POST',
+      body: JSON.stringify({ root, files }),
+    }),
+  decompressFile: (serverId: string, file: string) =>
+    request<void>(`/api/servers/${serverId}/files/decompress`, {
+      method: 'POST',
+      body: JSON.stringify({ file }),
+    }),
+  sftpDetails: (serverId: string) => request<SftpDetails>(`/api/servers/${serverId}/sftp`),
+
+  // Eggs / Templates
+  listEggs: () => request<EggTemplate[]>('/api/eggs'),
+  createEgg: (body: {
+    name: string;
+    author: string;
+    description: string;
+    docker_image: string;
+    startup_command: string;
+    stop_command: string;
+  }) =>
+    request<EggTemplate>('/api/eggs', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  importEggJson: (jsonObj: unknown) =>
+    request<EggTemplate>('/api/eggs/import', {
+      method: 'POST',
+      body: JSON.stringify(jsonObj),
+    }),
+  deleteEgg: (id: string) => request<void>(`/api/eggs/${id}`, { method: 'DELETE' }),
 };
 
 export function formatBytes(bytes: number): string {

@@ -9,6 +9,8 @@ pub struct DaemonConfig {
     pub secret: String,
     #[serde(default = "default_bind")]
     pub bind: String,
+    #[serde(default = "default_sftp_port")]
+    pub sftp_port: u16,
     #[serde(default = "default_data_dir")]
     pub data_dir: PathBuf,
     #[serde(default = "default_docker_network")]
@@ -17,6 +19,10 @@ pub struct DaemonConfig {
 
 fn default_bind() -> String {
     "0.0.0.0:8443".to_string()
+}
+
+fn default_sftp_port() -> u16 {
+    2022
 }
 
 fn default_data_dir() -> PathBuf {
@@ -51,6 +57,7 @@ impl DaemonConfig {
                 node_id,
                 secret,
                 bind: default_bind(),
+                sftp_port: default_sftp_port(),
                 data_dir: default_data_dir(),
                 docker_network: default_docker_network(),
             }

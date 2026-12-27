@@ -4,36 +4,49 @@
     api,
     getStoredToken,
     setStoredToken,
+    type EggTemplate,
     type Node,
     type Server,
     type UserPublic,
   } from './lib/api';
   import AuthScreen from './lib/components/AuthScreen.svelte';
   import ConsoleView from './lib/components/ConsoleView.svelte';
+  import EggsView from './lib/components/EggsView.svelte';
   import NodesView from './lib/components/NodesView.svelte';
   import SecurityView from './lib/components/SecurityView.svelte';
 
   let user = $state<UserPublic | null>(null);
   let checkingAuth = $state(true);
-  let tab = $state<'servers' | 'nodes' | 'security'>('servers');
+  let tab = $state<'servers' | 'nodes' | 'eggs' | 'security'>('servers');
   let selectedServer = $state<Server | null>(null);
 
   let servers = $state<Server[]>([]);
   let nodes = $state<Node[]>([]);
+  let eggs = $state<EggTemplate[]>([]);
 
   let showCreateServer = $state(false);
   let srvName = $state('');
   let srvNodeId = $state('');
-  let srvImage = $state('itzg/minecraft-server:latest');
+  let srvEggId = $state('');
+  let srvImage = $state('itzg/minecraft-server:java21');
   let srvRam = $state(2048);
   let srvCpu = $state(200);
   let srvDisk = $state(10240);
   let srvError = $state('');
 
+  function applyEggSelection(id: string) {
+    srvEggId = id;
+    const found = eggs.find((e) => e.id === id);
+    if (found) {
+      srvImage = found.docker_image;
+    }
+  }
+
   async function refreshAll() {
-    const [n, s] = await Promise.all([api.listNodes(), api.listServers()]);
+    const [n, s, e] = await Promise.all([api.listNodes(), api.listServers(), api.listEggs()]);
     nodes = n;
     servers = s;
+    eggs = e;
     if (!srvNodeId && n.length > 0) {
       srvNodeId = n[0].id;
     }
@@ -147,6 +160,20 @@
 
         <button
           onclick={() => {
+            tab = 'eggs';
+            selectedServer = null;
+          }}
+          class="flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium transition {tab ===
+          'eggs'
+            ? 'bg-[#F97316]/15 text-[#F97316] border border-[#F97316]/30'
+            : 'text-slate-400 hover:bg-slate-800/60 hover:text-white'}"
+        >
+          <span>Modèles / Eggs</span>
+          <span class="font-mono text-xs opacity-70">{eggs.length}</span>
+        </button>
+
+        <button
+          onclick={() => {
             tab = 'security';
             selectedServer = null;
           }}
@@ -188,6 +215,8 @@
         />
       {:else if tab === 'nodes'}
         <NodesView {nodes} onRefresh={refreshAll} />
+      {:else if tab === 'eggs'}
+        <EggsView {eggs} onRefresh={refreshAll} />
       {:else if tab === 'security'}
         <SecurityView {user} onUserUpdated={(u) => (user = u)} />
       {:else}
@@ -224,6 +253,20 @@
                 <select id="srv-node" bind:value={srvNodeId} required class="w-full rounded-lg border border-slate-700 bg-[#0B0F17] px-3 py-2 text-sm text-white">
                   {#each nodes as n}
                     <option value={n.id}>{n.name} ({n.fqdn})</option>
+                  {/each}
+                </select>
+              </div>
+              <div>
+                <label class="mb-1 block text-xs text-slate-300" for="srv-egg">Modèle / Egg</label>
+                <select
+                  id="srv-egg"
+                  value={srvEggId}
+                  onchange={(e) => applyEggSelection((e.target as HTMLSelectElement).value)}
+                  class="w-full rounded-lg border border-slate-700 bg-[#0B0F17] px-3 py-2 text-sm text-white"
+                >
+                  <option value="">Personnalisé</option>
+                  {#each eggs as egg}
+                    <option value={egg.id}>{egg.name}</option>
                   {/each}
                 </select>
               </div>

@@ -3,6 +3,7 @@
   import { Terminal } from '@xterm/xterm';
   import { FitAddon } from '@xterm/addon-fit';
   import { api, formatBytes, type Server, type ServerStats } from '../api';
+  import FileManagerView from './FileManagerView.svelte';
   import Sparkline from './Sparkline.svelte';
 
   interface Props {
@@ -12,6 +13,7 @@
   }
 
   let { server, onBack, onRefresh }: Props = $props();
+  let subTab = $state<'console' | 'files'>('console');
 
   let termContainer: HTMLDivElement | undefined = $state();
   let terminal: Terminal | null = null;
@@ -211,6 +213,29 @@
     </div>
   </div>
 
+  <!-- Sub-tabs: Console / Files -->
+  <div class="flex gap-2 border-b border-slate-800 pb-3">
+    <button
+      onclick={() => (subTab = 'console')}
+      class="rounded-lg px-3.5 py-1.5 text-xs font-semibold transition {subTab === 'console'
+        ? 'bg-[#F97316]/15 text-[#F97316] border border-[#F97316]/30'
+        : 'text-slate-400 hover:text-white'}"
+    >
+      Console & Métriques
+    </button>
+    <button
+      onclick={() => (subTab = 'files')}
+      class="rounded-lg px-3.5 py-1.5 text-xs font-semibold transition {subTab === 'files'
+        ? 'bg-[#06B6D4]/15 text-[#06B6D4] border border-[#06B6D4]/30'
+        : 'text-slate-400 hover:text-white'}"
+    >
+      Fichiers & SFTP
+    </button>
+  </div>
+
+  {#if subTab === 'files'}
+    <FileManagerView serverId={server.id} />
+  {:else}
   <!-- Live Telemetry Cards -->
   <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
     <div class="kestrel-card rounded-xl p-4">
@@ -300,4 +325,5 @@
       </button>
     </form>
   </div>
+  {/if}
 </div>
