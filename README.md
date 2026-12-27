@@ -1,0 +1,105 @@
+<p align="center">
+  <img src="./assets/banner.jpg" alt="Kestrel Core Banner" width="100%" />
+</p>
+
+<p align="center">
+  <img src="./assets/logo.jpg" alt="Kestrel Core Logo" width="88" />
+</p>
+
+<h1 align="center">Kestrel Core</h1>
+
+<p align="center">
+  <strong>Un panneau de gestion de serveurs nouvelle génération — 100 % sur mesure, ultra-optimisé et sécurisé.</strong>
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/Statut-En%20pr%C3%A9paration-F97316?style=for-the-badge" alt="Statut" />
+  <img src="https://img.shields.io/badge/Mode-Multi--N%C5%93uds-06B6D4?style=for-the-badge" alt="Multi-Nœuds" />
+  <img src="https://img.shields.io/badge/Usage-Perso%20%26%20Communautaire-0B0F17?style=for-the-badge" alt="Usage" />
+</p>
+
+---
+
+## Qu'est-ce que Kestrel Core ?
+
+**Kestrel Core** est un tableau de bord de gestion de serveurs de jeux et d'applications conçu de zéro pour offrir une alternative moderne, rapide et extrêmement légère aux panneaux traditionnels comme Pterodactyl.
+
+Pensé aussi bien pour un **usage personnel** que pour les **communautés**, Kestrel Core permet de piloter facilement un ou plusieurs serveurs depuis une interface unique, fluide et sombre, sans sacrifier les performances des machines qui les hébergent.
+
+### Ce qui distingue Kestrel Core
+
+- **Ultra-léger et réactif** : conçu pour consommer un minimum de ressources et rester fluide même sur des petits VPS.
+- **Architecture Multi-Nœuds** : connectez plusieurs machines (VPS, serveurs dédiés, machines locales) à un seul panneau centralisé grâce à son agent dédié (*Kestrel Daemon*).
+- **Temps réel sans latence** : console en direct ultra-fluide et suivi instantané de l'utilisation CPU, mémoire, disque et réseau.
+- **Sécurité par conception** : isolation stricte de chaque serveur, communications chiffrées entre le panneau et les nœuds, et contrôle d'accès fin.
+- **Pensé pour la communauté** : compatibilité prévue avec les modèles de serveurs communautaires pour déployer rapidement vos jeux et services favoris.
+
+---
+
+## Fonctionnalités visées
+
+- Gestion centralisée de plusieurs nœuds et serveurs
+- Contrôle complet de l'état des serveurs (démarrer, arrêter, redémarrer, forcer l'arrêt)
+- Console interactive en temps réel et statistiques en direct
+- Gestionnaire de fichiers web intégré + accès SFTP
+- Système de sauvegardes et restauration rapide
+- Tâches planifiées automatiques
+- Gestion des sous-utilisateurs et des permissions
+- Gestion des allocations réseau (IP et ports)
+
+---
+
+## Feuille de route & États d'avancement
+
+**Légende des états :** `🟢 Terminé` · `🟡 En cours` · `⚪ À venir`
+
+### Phase 0 — Identité & Fondations
+| Étape | État |
+| :--- | :---: |
+| Définition du concept et du nom (**Kestrel Core**) | 🟢 Terminé |
+| Création de l'identité visuelle (logo, bannière et charte graphique) | 🟢 Terminé |
+| Mise en place du dépôt public et de la feuille de route | 🟢 Terminé |
+
+### Phase 1 — Cœur & Gestion des Nœuds
+| Étape | État |
+| :--- | :---: |
+| Liaison sécurisée entre le panneau et les nœuds (multi-VPS) | ⚪ À venir |
+| Cycle de vie des serveurs (création, démarrage, arrêt, redémarrage) | ⚪ À venir |
+| Isolation stricte et gestion des limites de ressources (CPU, RAM, disque) | ⚪ À venir |
+
+### Phase 2 — Tableau de Bord & Temps Réel
+| Étape | État |
+| :--- | :---: |
+| Interface web principale aux couleurs de Kestrel Core | ⚪ À venir |
+| Console interactive en temps réel | ⚪ À venir |
+| Suivi en direct des performances (CPU, RAM, réseau, stockage) | ⚪ À venir |
+| Comptes utilisateurs et authentification sécurisée (dont double authentification) | ⚪ À venir |
+
+### Phase 3 — Fichiers & Modèles de Serveurs
+| Étape | État |
+| :--- | :---: |
+| Gestionnaire de fichiers intégré (navigation, édition, archives, transferts) | ⚪ À venir |
+| Accès SFTP dédié pour chaque serveur | ⚪ À venir |
+| Système de modèles de jeux et import de configurations communautaires | ⚪ À venir |
+
+### Phase 4 — Administration & Communauté
+| Étape | État |
+| :--- | :---: |
+| Gestion des sous-utilisateurs et rôles personnalisés | ⚪ À venir |
+| Sauvegardes automatiques et restauration en un clic | ⚪ À venir |
+| Planificateur de tâches (redémarrages, commandes, sauvegardes) | ⚪ À venir |
+| Gestion complète des allocations réseau (IP & ports) | ⚪ À venir |
+
+### Phase 5 — Polissage & Version 1.0
+| Étape | État |
+| :--- | :---: |
+| Optimisations globales et vérifications de sécurité | ⚪ À venir |
+| Installation rapide simplifiée pour le panneau et les nœuds | ⚪ À venir |
+| Documentation utilisateur complète | ⚪ À venir |
+| Publication officielle de la **v1.0** | ⚪ À venir |
+
+---
+
+<p align="center">
+  <em>Projet en cours de construction — suivez l'avancement directement sur ce dépôt.</em>
+</p>
