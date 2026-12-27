@@ -21,7 +21,15 @@
       const x = cx + Math.cos(angle) * radius;
       const y = cy + Math.sin(angle) * radius;
       const nodeServers = servers.filter((s) => s.node_id === node.id);
-      return { node, x, y, angle, servers: nodeServers };
+      const positionedServers = nodeServers.map((srv, sIdx) => {
+        const sAngle = angle + (sIdx - (nodeServers.length - 1) / 2) * 0.45;
+        return {
+          srv,
+          sx: x + Math.cos(sAngle) * 68,
+          sy: y + Math.sin(sAngle) * 68,
+        };
+      });
+      return { node, x, y, angle, servers: positionedServers };
     });
   });
 </script>
@@ -81,10 +89,7 @@
           />
 
           <!-- Orbiting Servers -->
-          {#each item.servers as srv, sIdx}
-            {@const sAngle = item.angle + (sIdx - (item.servers.length - 1) / 2) * 0.45}
-            {@const sx = item.x + Math.cos(sAngle) * 68}
-            {@const sy = item.y + Math.sin(sAngle) * 68}
+          {#each item.servers as { srv, sx, sy } (srv.id)}
             <line x1={item.x} y1={item.y} x2={sx} y2={sy} stroke="#F97316" stroke-opacity="0.35" stroke-width="1.5" />
             <g
               class="cursor-pointer"

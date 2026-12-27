@@ -180,6 +180,46 @@ fn unauthorized(msg: &str) -> Response {
         .into_response()
 }
 
+/// Ensures the caller has global `admin` privileges.
+pub fn require_admin(user: &AuthenticatedUser) -> Result<(), Response> {
+    if user.role != "admin" {
+        return Err((
+            StatusCode::FORBIDDEN,
+            Json(ApiErrorResponse {
+                error: "admin privileges required".to_string(),
+            }),
+        )
+            .into_response());
+    }
+    Ok(())
+}
+
+/// Ensures the caller is either `admin` OR an assigned subuser with `permission` on `server_id`.
+pub async fn require_server_permission(
+    state: &PanelState,
+    user: &AuthenticatedUser,
+    server_id: Uuid,
+    permission: &str,
+) -> Result<(), Response> {
+    if user.role == "admin" {
+        return Ok(());
+    }
+    match state
+        .db
+        .user_has_server_permission(user.user_id, server_id, permission)
+        .await
+    {
+        Ok(true) => Ok(()),
+        _ => Err((
+            StatusCode::FORBIDDEN,
+            Json(ApiErrorResponse {
+                error: format!("missing required server permission: {}", permission),
+            }),
+        )
+            .into_response()),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

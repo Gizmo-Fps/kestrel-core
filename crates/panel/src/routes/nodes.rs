@@ -1,5 +1,5 @@
 use axum::{
-    extract::{Path, State},
+    extract::{Extension, Path, State},
     http::StatusCode,
     response::IntoResponse,
     routing::{delete, get},
@@ -13,7 +13,11 @@ use kestrel_shared::{
 use std::sync::Arc;
 use uuid::Uuid;
 
-use crate::{routes::api_error, state::PanelState};
+use crate::{
+    auth::{require_admin, AuthenticatedUser},
+    routes::api_error,
+    state::PanelState,
+};
 
 pub fn router() -> Router<Arc<PanelState>> {
     Router::new()
@@ -31,8 +35,12 @@ async fn list_nodes(State(state): State<Arc<PanelState>>) -> impl IntoResponse {
 
 async fn create_node(
     State(state): State<Arc<PanelState>>,
+    Extension(user): Extension<AuthenticatedUser>,
     Json(payload): Json<CreateNodeRequest>,
 ) -> impl IntoResponse {
+    if let Err(resp) = require_admin(&user) {
+        return resp;
+    }
     if payload.name.trim().is_empty() || payload.fqdn.trim().is_empty() {
         return api_error(StatusCode::BAD_REQUEST, "name and fqdn are required");
     }
@@ -73,8 +81,12 @@ async fn create_node(
 
 async fn check_node_system(
     State(state): State<Arc<PanelState>>,
+    Extension(user): Extension<AuthenticatedUser>,
     Path(id): Path<Uuid>,
 ) -> impl IntoResponse {
+    if let Err(resp) = require_admin(&user) {
+        return resp;
+    }
     let record = match state.db.get_node_with_secret(id).await {
         Ok(Some(r)) => r,
         Ok(None) => return api_error(StatusCode::NOT_FOUND, "node not found"),
@@ -107,8 +119,12 @@ async fn check_node_system(
 
 async fn delete_node(
     State(state): State<Arc<PanelState>>,
+    Extension(user): Extension<AuthenticatedUser>,
     Path(id): Path<Uuid>,
 ) -> impl IntoResponse {
+    if let Err(resp) = require_admin(&user) {
+        return resp;
+    }
     match state.db.delete_node(id).await {
         Ok(0) => api_error(StatusCode::NOT_FOUND, "node not found"),
         Ok(_) => StatusCode::NO_CONTENT.into_response(),

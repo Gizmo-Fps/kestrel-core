@@ -14,7 +14,12 @@ use serde::Deserialize;
 use std::sync::Arc;
 use uuid::Uuid;
 
-use crate::{auth::AuthenticatedUser, db::NodeRecord, routes::api_error, state::PanelState};
+use crate::{
+    auth::{require_server_permission, AuthenticatedUser},
+    db::NodeRecord,
+    routes::api_error,
+    state::PanelState,
+};
 
 pub fn router() -> Router<Arc<PanelState>> {
     Router::new()
@@ -60,9 +65,13 @@ async fn resolve_server_node(
 
 async fn list_files(
     State(state): State<Arc<PanelState>>,
+    Extension(user): Extension<AuthenticatedUser>,
     Path(id): Path<Uuid>,
     Query(q): Query<PathQuery>,
 ) -> impl IntoResponse {
+    if let Err(resp) = require_server_permission(&state, &user, id, "files.read").await {
+        return resp;
+    }
     let rec = match resolve_server_node(&state, id).await {
         Ok(r) => r,
         Err(resp) => return resp,
@@ -80,9 +89,13 @@ async fn list_files(
 
 async fn read_file(
     State(state): State<Arc<PanelState>>,
+    Extension(user): Extension<AuthenticatedUser>,
     Path(id): Path<Uuid>,
     Query(q): Query<PathQuery>,
 ) -> impl IntoResponse {
+    if let Err(resp) = require_server_permission(&state, &user, id, "files.read").await {
+        return resp;
+    }
     let rec = match resolve_server_node(&state, id).await {
         Ok(r) => r,
         Err(resp) => return resp,
@@ -104,9 +117,13 @@ async fn read_file(
 
 async fn write_file(
     State(state): State<Arc<PanelState>>,
+    Extension(user): Extension<AuthenticatedUser>,
     Path(id): Path<Uuid>,
     Json(payload): Json<WriteFileRequest>,
 ) -> impl IntoResponse {
+    if let Err(resp) = require_server_permission(&state, &user, id, "files.write").await {
+        return resp;
+    }
     let rec = match resolve_server_node(&state, id).await {
         Ok(r) => r,
         Err(resp) => return resp,
@@ -124,9 +141,13 @@ async fn write_file(
 
 async fn mkdir_file(
     State(state): State<Arc<PanelState>>,
+    Extension(user): Extension<AuthenticatedUser>,
     Path(id): Path<Uuid>,
     Json(payload): Json<MkdirRequest>,
 ) -> impl IntoResponse {
+    if let Err(resp) = require_server_permission(&state, &user, id, "files.write").await {
+        return resp;
+    }
     let rec = match resolve_server_node(&state, id).await {
         Ok(r) => r,
         Err(resp) => return resp,
@@ -144,9 +165,13 @@ async fn mkdir_file(
 
 async fn rename_file(
     State(state): State<Arc<PanelState>>,
+    Extension(user): Extension<AuthenticatedUser>,
     Path(id): Path<Uuid>,
     Json(payload): Json<RenameFileRequest>,
 ) -> impl IntoResponse {
+    if let Err(resp) = require_server_permission(&state, &user, id, "files.write").await {
+        return resp;
+    }
     let rec = match resolve_server_node(&state, id).await {
         Ok(r) => r,
         Err(resp) => return resp,
@@ -164,9 +189,13 @@ async fn rename_file(
 
 async fn delete_file(
     State(state): State<Arc<PanelState>>,
+    Extension(user): Extension<AuthenticatedUser>,
     Path(id): Path<Uuid>,
     Query(q): Query<PathQuery>,
 ) -> impl IntoResponse {
+    if let Err(resp) = require_server_permission(&state, &user, id, "files.write").await {
+        return resp;
+    }
     let rec = match resolve_server_node(&state, id).await {
         Ok(r) => r,
         Err(resp) => return resp,
@@ -184,9 +213,13 @@ async fn delete_file(
 
 async fn compress_files(
     State(state): State<Arc<PanelState>>,
+    Extension(user): Extension<AuthenticatedUser>,
     Path(id): Path<Uuid>,
     Json(payload): Json<CompressRequest>,
 ) -> impl IntoResponse {
+    if let Err(resp) = require_server_permission(&state, &user, id, "files.write").await {
+        return resp;
+    }
     let rec = match resolve_server_node(&state, id).await {
         Ok(r) => r,
         Err(resp) => return resp,
@@ -208,9 +241,13 @@ async fn compress_files(
 
 async fn decompress_files(
     State(state): State<Arc<PanelState>>,
+    Extension(user): Extension<AuthenticatedUser>,
     Path(id): Path<Uuid>,
     Json(payload): Json<DecompressRequest>,
 ) -> impl IntoResponse {
+    if let Err(resp) = require_server_permission(&state, &user, id, "files.write").await {
+        return resp;
+    }
     let rec = match resolve_server_node(&state, id).await {
         Ok(r) => r,
         Err(resp) => return resp,
@@ -231,6 +268,9 @@ async fn sftp_details(
     Extension(auth_user): Extension<AuthenticatedUser>,
     Path(id): Path<Uuid>,
 ) -> impl IntoResponse {
+    if let Err(resp) = require_server_permission(&state, &auth_user, id, "files.read").await {
+        return resp;
+    }
     let rec = match resolve_server_node(&state, id).await {
         Ok(r) => r,
         Err(resp) => return resp,
@@ -255,9 +295,13 @@ async fn sftp_details(
 
 async fn download_file(
     State(state): State<Arc<PanelState>>,
+    Extension(user): Extension<AuthenticatedUser>,
     Path(id): Path<Uuid>,
     Query(q): Query<PathQuery>,
 ) -> impl IntoResponse {
+    if let Err(resp) = require_server_permission(&state, &user, id, "files.read").await {
+        return resp;
+    }
     let rec = match resolve_server_node(&state, id).await {
         Ok(r) => r,
         Err(resp) => return resp,
@@ -289,10 +333,14 @@ async fn download_file(
 
 async fn upload_file(
     State(state): State<Arc<PanelState>>,
+    Extension(user): Extension<AuthenticatedUser>,
     Path(id): Path<Uuid>,
     Query(q): Query<PathQuery>,
     body: Bytes,
 ) -> impl IntoResponse {
+    if let Err(resp) = require_server_permission(&state, &user, id, "files.write").await {
+        return resp;
+    }
     let rec = match resolve_server_node(&state, id).await {
         Ok(r) => r,
         Err(resp) => return resp,

@@ -1,5 +1,5 @@
 use axum::{
-    extract::{Path, State},
+    extract::{Extension, Path, State},
     http::StatusCode,
     response::IntoResponse,
     routing::{delete, get, post},
@@ -14,7 +14,11 @@ use kestrel_shared::{
 use std::sync::Arc;
 use uuid::Uuid;
 
-use crate::{routes::api_error, state::PanelState};
+use crate::{
+    auth::{require_admin, require_server_permission, AuthenticatedUser},
+    routes::api_error,
+    state::PanelState,
+};
 
 pub fn router() -> Router<Arc<PanelState>> {
     Router::new()
@@ -27,8 +31,16 @@ pub fn router() -> Router<Arc<PanelState>> {
         )
 }
 
-async fn list_servers(State(state): State<Arc<PanelState>>) -> impl IntoResponse {
-    match state.db.list_servers().await {
+async fn list_servers(
+    State(state): State<Arc<PanelState>>,
+    Extension(user): Extension<AuthenticatedUser>,
+) -> impl IntoResponse {
+    let result = if user.role == "admin" {
+        state.db.list_servers().await
+    } else {
+        state.db.list_servers_for_user(user.user_id).await
+    };
+    match result {
         Ok(servers) => (StatusCode::OK, Json(servers)).into_response(),
         Err(err) => api_error(StatusCode::INTERNAL_SERVER_ERROR, err.to_string()),
     }
@@ -36,8 +48,12 @@ async fn list_servers(State(state): State<Arc<PanelState>>) -> impl IntoResponse
 
 async fn create_server(
     State(state): State<Arc<PanelState>>,
+    Extension(user): Extension<AuthenticatedUser>,
     Json(payload): Json<CreateServerRequest>,
 ) -> impl IntoResponse {
+    if let Err(resp) = require_admin(&user) {
+        return resp;
+    }
     if let Err(msg) = payload.limits.validate() {
         return api_error(StatusCode::BAD_REQUEST, msg);
     }
@@ -92,9 +108,13 @@ async fn create_server(
 
 async fn power_server(
     State(state): State<Arc<PanelState>>,
+    Extension(user): Extension<AuthenticatedUser>,
     Path(id): Path<Uuid>,
     Json(payload): Json<DaemonPowerRequest>,
 ) -> impl IntoResponse {
+    if let Err(resp) = require_server_permission(&state, &user, id, "power.control").await {
+        return resp;
+    }
     let server = match state.db.get_server(id).await {
         Ok(Some(s)) => s,
         Ok(None) => return api_error(StatusCode::NOT_FOUND, "server not found"),
@@ -125,8 +145,12 @@ async fn power_server(
 
 async fn delete_server(
     State(state): State<Arc<PanelState>>,
+    Extension(user): Extension<AuthenticatedUser>,
     Path(id): Path<Uuid>,
 ) -> impl IntoResponse {
+    if let Err(resp) = require_admin(&user) {
+        return resp;
+    }
     let server = match state.db.get_server(id).await {
         Ok(Some(s)) => s,
         Ok(None) => return api_error(StatusCode::NOT_FOUND, "server not found"),
@@ -148,8 +172,12 @@ async fn delete_server(
 
 async fn issue_console_token(
     State(state): State<Arc<PanelState>>,
+    Extension(user): Extension<AuthenticatedUser>,
     Path(id): Path<Uuid>,
 ) -> impl IntoResponse {
+    if let Err(resp) = require_server_permission(&state, &user, id, "console.read").await {
+        return resp;
+    }
     let server = match state.db.get_server(id).await {
         Ok(Some(s)) => s,
         Ok(None) => return api_error(StatusCode::NOT_FOUND, "server not found"),

@@ -790,6 +790,45 @@ impl Database {
         Ok(res.rows_affected())
     }
 
+    pub async fn user_has_server_permission(
+        &self,
+        user_id: Uuid,
+        server_id: Uuid,
+        permission: &str,
+    ) -> Result<bool> {
+        let row = sqlx::query(
+            "SELECT permissions_json FROM server_subusers WHERE user_id = ?1 AND server_id = ?2",
+        )
+        .bind(user_id.to_string())
+        .bind(server_id.to_string())
+        .fetch_optional(&self.pool)
+        .await?;
+
+        let Some(r) = row else {
+            return Ok(false);
+        };
+        let perms_json: String = r.try_get("permissions_json")?;
+        let perms: Vec<String> = serde_json::from_str(&perms_json).unwrap_or_default();
+        Ok(perms.iter().any(|p| p == permission))
+    }
+
+    pub async fn list_servers_for_user(&self, user_id: Uuid) -> Result<Vec<Server>> {
+        let rows = sqlx::query(
+            r#"
+            SELECT s.id, s.node_id, s.name, s.image, s.startup_command_json, s.env_json, s.limits_json, s.ports_json, s.state, s.created_at
+            FROM servers s
+            INNER JOIN server_subusers su ON su.server_id = s.id
+            WHERE su.user_id = ?1
+            ORDER BY s.created_at DESC
+            "#,
+        )
+        .bind(user_id.to_string())
+        .fetch_all(&self.pool)
+        .await?;
+
+        rows.into_iter().map(row_to_server).collect()
+    }
+
     // ---- Backups ----
 
     pub async fn insert_backup(&self, backup: &ServerBackup) -> Result<()> {

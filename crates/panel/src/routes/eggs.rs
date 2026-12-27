@@ -1,5 +1,5 @@
 use axum::{
-    extract::{Path, State},
+    extract::{Extension, Path, State},
     http::StatusCode,
     response::IntoResponse,
     routing::{delete, get, post},
@@ -10,7 +10,11 @@ use kestrel_shared::egg::{CreateEggRequest, EggTemplate, PterodactylEggJson};
 use std::sync::Arc;
 use uuid::Uuid;
 
-use crate::{routes::api_error, state::PanelState};
+use crate::{
+    auth::{require_admin, AuthenticatedUser},
+    routes::api_error,
+    state::PanelState,
+};
 
 pub fn router() -> Router<Arc<PanelState>> {
     Router::new()
@@ -28,8 +32,12 @@ async fn list_eggs(State(state): State<Arc<PanelState>>) -> impl IntoResponse {
 
 async fn create_egg(
     State(state): State<Arc<PanelState>>,
+    Extension(user): Extension<AuthenticatedUser>,
     Json(payload): Json<CreateEggRequest>,
 ) -> impl IntoResponse {
+    if let Err(resp) = require_admin(&user) {
+        return resp;
+    }
     if payload.name.trim().is_empty() || payload.docker_image.trim().is_empty() {
         return api_error(
             StatusCode::BAD_REQUEST,
@@ -58,8 +66,12 @@ async fn create_egg(
 
 async fn import_pterodactyl_egg(
     State(state): State<Arc<PanelState>>,
+    Extension(user): Extension<AuthenticatedUser>,
     Json(payload): Json<PterodactylEggJson>,
 ) -> impl IntoResponse {
+    if let Err(resp) = require_admin(&user) {
+        return resp;
+    }
     let egg = match payload.into_template() {
         Ok(e) => e,
         Err(msg) => return api_error(StatusCode::BAD_REQUEST, msg),
@@ -74,8 +86,12 @@ async fn import_pterodactyl_egg(
 
 async fn delete_egg(
     State(state): State<Arc<PanelState>>,
+    Extension(user): Extension<AuthenticatedUser>,
     Path(id): Path<Uuid>,
 ) -> impl IntoResponse {
+    if let Err(resp) = require_admin(&user) {
+        return resp;
+    }
     match state.db.delete_egg(id).await {
         Ok(0) => api_error(StatusCode::NOT_FOUND, "template not found"),
         Ok(_) => StatusCode::NO_CONTENT.into_response(),

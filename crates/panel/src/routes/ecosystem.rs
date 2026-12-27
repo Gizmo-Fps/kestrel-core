@@ -17,7 +17,7 @@ use std::sync::Arc;
 use uuid::Uuid;
 
 use crate::{
-    auth::AuthenticatedUser,
+    auth::{require_admin, require_server_permission, AuthenticatedUser},
     routes::api_error,
     state::PanelState,
     webhooks::{send_webhook_notification, WebhookConfig},
@@ -47,13 +47,6 @@ pub fn router() -> Router<Arc<PanelState>> {
             "/api/admin/oauth",
             get(get_oauth_config).put(save_oauth_config),
         )
-}
-
-fn require_admin(user: &AuthenticatedUser) -> Result<(), axum::response::Response> {
-    if user.role != "admin" {
-        return Err(api_error(StatusCode::FORBIDDEN, "admin privileges required"));
-    }
-    Ok(())
 }
 
 // =========================================================================
@@ -113,6 +106,13 @@ async fn install_modrinth_mod(
     Path(server_id): Path<Uuid>,
     Json(payload): Json<InstallModRequest>,
 ) -> impl IntoResponse {
+    if let Err(resp) = require_server_permission(&state, &user, server_id, "files.write").await {
+        return resp;
+    }
+    let safe_project_id = match kestrel_shared::security::validate_safe_slug(&payload.project_id) {
+        Ok(s) => s,
+        Err(msg) => return api_error(StatusCode::BAD_REQUEST, msg),
+    };
     let server = match state.db.get_server(server_id).await {
         Ok(Some(s)) => s,
         Ok(None) => return api_error(StatusCode::NOT_FOUND, "server not found"),
@@ -131,7 +131,7 @@ async fn install_modrinth_mod(
 
     let versions_url = format!(
         "https://api.modrinth.com/v2/project/{}/version",
-        payload.project_id
+        safe_project_id
     );
     let versions: Vec<serde_json::Value> = match client.get(&versions_url).send().await {
         Ok(r) if r.status().is_success() => r.json().await.unwrap_or_default(),
@@ -150,10 +150,14 @@ async fn install_modrinth_mod(
     let Some(file_url) = first_file.get("url").and_then(|v| v.as_str()) else {
         return api_error(StatusCode::BAD_GATEWAY, "missing Modrinth file URL");
     };
-    let filename = first_file
+    let raw_filename = first_file
         .get("filename")
         .and_then(|v| v.as_str())
         .unwrap_or("plugin.jar");
+    let filename = match kestrel_shared::security::sanitize_filename(raw_filename) {
+        Ok(f) => f,
+        Err(msg) => return api_error(StatusCode::BAD_GATEWAY, msg),
+    };
 
     let rel_path = format!("{}/{}", payload.target_dir.trim_matches('/'), filename);
     match state
@@ -294,6 +298,9 @@ async fn install_catalog_egg(
     Extension(user): Extension<AuthenticatedUser>,
     Json(payload): Json<InstallCatalogRequest>,
 ) -> impl IntoResponse {
+    if let Err(resp) = require_admin(&user) {
+        return resp;
+    }
     let Some(item) = builtin_catalog()
         .into_iter()
         .find(|e| e.slug == payload.slug)
@@ -359,8 +366,8 @@ async fn create_webhook(
     if let Err(resp) = require_admin(&user) {
         return resp;
     }
-    if !payload.url.starts_with("https://") {
-        return api_error(StatusCode::BAD_REQUEST, "webhook URL must start with https://");
+    if let Err(msg) = kestrel_shared::security::validate_external_https_url(&payload.url) {
+        return api_error(StatusCode::BAD_REQUEST, msg);
     }
 
     let hook = WebhookConfig {

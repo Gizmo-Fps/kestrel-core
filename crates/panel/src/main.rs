@@ -45,6 +45,7 @@ async fn main() -> Result<()> {
     scheduler::spawn_scheduler(state.clone());
 
     let app = routes::build_router(state)
+        .layer(axum::middleware::from_fn(ratelimit::security_headers))
         .layer(CorsLayer::permissive())
         .layer(TraceLayer::new_for_http());
 

@@ -366,13 +366,18 @@ async fn fetch_url_to_file(
     Path(id): Path<Uuid>,
     Json(payload): Json<FetchUrlRequest>,
 ) -> impl IntoResponse {
-    if !payload.url.starts_with("https://") {
-        return api_error(
-            StatusCode::BAD_REQUEST,
-            "only https:// URLs are allowed for direct download".to_string(),
-        );
+    if let Err(msg) = kestrel_shared::security::validate_external_https_url(&payload.url) {
+        return api_error(StatusCode::BAD_REQUEST, msg);
     }
-    let resp = match reqwest::get(&payload.url).await {
+    let client = match reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(30))
+        .redirect(reqwest::redirect::Policy::limited(5))
+        .build()
+    {
+        Ok(c) => c,
+        Err(err) => return api_error(StatusCode::INTERNAL_SERVER_ERROR, err.to_string()),
+    };
+    let resp = match client.get(&payload.url).send().await {
         Ok(r) if r.status().is_success() => r,
         Ok(r) => {
             return api_error(

@@ -17,7 +17,7 @@ use std::sync::Arc;
 use uuid::Uuid;
 
 use crate::{
-    auth::AuthenticatedUser,
+    auth::{require_server_permission, AuthenticatedUser},
     db::GuestLinkRecord,
     routes::api_error,
     state::PanelState,
@@ -135,8 +135,12 @@ fn default_guest_minutes() -> i64 {
 
 async fn list_guest_links(
     State(state): State<Arc<PanelState>>,
+    Extension(user): Extension<AuthenticatedUser>,
     Path(server_id): Path<Uuid>,
 ) -> impl IntoResponse {
+    if let Err(resp) = require_server_permission(&state, &user, server_id, "subusers.manage").await {
+        return resp;
+    }
     match state.db.list_guest_links(server_id).await {
         Ok(list) => (StatusCode::OK, Json(list)).into_response(),
         Err(err) => api_error(StatusCode::INTERNAL_SERVER_ERROR, err.to_string()),
@@ -149,6 +153,9 @@ async fn create_guest_link(
     Path(server_id): Path<Uuid>,
     Json(payload): Json<CreateGuestLinkRequest>,
 ) -> impl IntoResponse {
+    if let Err(resp) = require_server_permission(&state, &user, server_id, "subusers.manage").await {
+        return resp;
+    }
     let mins = payload.minutes.clamp(5, 1440);
     let now = Utc::now();
     let link = GuestLinkRecord {
@@ -180,8 +187,12 @@ async fn create_guest_link(
 
 async fn delete_guest_link(
     State(state): State<Arc<PanelState>>,
+    Extension(user): Extension<AuthenticatedUser>,
     Path((server_id, link_id)): Path<(Uuid, Uuid)>,
 ) -> impl IntoResponse {
+    if let Err(resp) = require_server_permission(&state, &user, server_id, "subusers.manage").await {
+        return resp;
+    }
     match state.db.delete_guest_link(server_id, link_id).await {
         Ok(0) => api_error(StatusCode::NOT_FOUND, "guest link not found"),
         Ok(_) => StatusCode::NO_CONTENT.into_response(),
@@ -355,6 +366,9 @@ async fn doctor_apply_fix(
     Path(server_id): Path<Uuid>,
     Json(payload): Json<DoctorFixRequest>,
 ) -> impl IntoResponse {
+    if let Err(resp) = require_server_permission(&state, &user, server_id, "power.control").await {
+        return resp;
+    }
     let server = match state.db.get_server(server_id).await {
         Ok(Some(s)) => s,
         _ => return api_error(StatusCode::NOT_FOUND, "server not found"),
@@ -433,9 +447,13 @@ async fn get_autosleep(
 
 async fn save_autosleep(
     State(state): State<Arc<PanelState>>,
+    Extension(user): Extension<AuthenticatedUser>,
     Path(server_id): Path<Uuid>,
     Json(payload): Json<serde_json::Value>,
 ) -> impl IntoResponse {
+    if let Err(resp) = require_server_permission(&state, &user, server_id, "power.control").await {
+        return resp;
+    }
     let key = format!("autosleep:{}", server_id);
     if let Err(err) = state.db.set_setting(&key, &payload).await {
         return api_error(StatusCode::INTERNAL_SERVER_ERROR, err.to_string());

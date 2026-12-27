@@ -27,16 +27,22 @@
 
   let wsStatus = $state<'connecting' | 'connected' | 'disconnected'>('connecting');
   let commandInput = $state('');
-  let liveState = $state<Server['state']>(server.state);
+  let liveState = $state<Server['state']>('offline');
   let stats = $state<ServerStats>({
     cpu_percent: 0,
     memory_bytes: 0,
-    memory_limit_bytes: server.limits.memory_mb * 1024 * 1024,
+    memory_limit_bytes: 0,
     network_rx_bytes: 0,
     network_tx_bytes: 0,
     disk_bytes: 0,
     uptime_secs: 0,
-    state: server.state,
+    state: 'offline',
+  });
+
+  $effect(() => {
+    liveState = server.state;
+    stats.memory_limit_bytes = server.limits.memory_mb * 1024 * 1024;
+    stats.state = server.state;
   });
 
   let cpuHistory = $state<number[]>(Array(30).fill(0));
