@@ -13,6 +13,7 @@
   import AuthScreen from './lib/components/AuthScreen.svelte';
   import ConsoleView from './lib/components/ConsoleView.svelte';
   import EggsView from './lib/components/EggsView.svelte';
+  import IntegrationsView from './lib/components/IntegrationsView.svelte';
   import NodesView from './lib/components/NodesView.svelte';
   import ProfileView from './lib/components/ProfileView.svelte';
 
@@ -22,7 +23,13 @@
   // Separate User Mode vs Admin Mode (Admin Mode only accessible from bottom-left profile popup)
   let adminMode = $state(false);
   let profileMenuOpen = $state(false);
-  let tab = $state<'servers' | 'profile' | 'admin' | 'nodes' | 'eggs'>('servers');
+  let lang = $state<'fr' | 'en'>((localStorage.getItem('kestrel_lang') as 'fr' | 'en') || 'fr');
+  let tab = $state<'servers' | 'profile' | 'admin' | 'nodes' | 'eggs' | 'integrations'>('servers');
+
+  function toggleLang() {
+    lang = lang === 'fr' ? 'en' : 'fr';
+    localStorage.setItem('kestrel_lang', lang);
+  }
   let selectedServer = $state<Server | null>(null);
 
   let servers = $state<Server[]>([]);
@@ -245,6 +252,22 @@
               {eggs.length}
             </span>
           </button>
+
+          <button
+            onclick={() => {
+              tab = 'integrations';
+              selectedServer = null;
+            }}
+            class="flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-semibold transition {tab ===
+            'integrations'
+              ? 'bg-gradient-to-r from-[#06B6D4]/25 to-[#F97316]/10 text-white border border-[#06B6D4]/50'
+              : 'text-slate-300 hover:bg-slate-800/60 hover:text-white'}"
+          >
+            <span class="flex items-center gap-2.5">
+              <span class="h-2 w-2 rounded-full bg-[#06B6D4]"></span>
+              {lang === 'fr' ? 'Cloud, Alertes & Audit' : 'Cloud, Alerts & Audit'}
+            </span>
+          </button>
         {:else}
           <div class="mb-2 px-3 text-[10px] font-bold uppercase tracking-[0.18em] text-slate-500">
             Mon Espace
@@ -293,13 +316,21 @@
               </button>
             {/if}
 
+            <button
+              onclick={toggleLang}
+              class="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs font-semibold text-slate-300 hover:bg-slate-800/70"
+            >
+              <span>{lang === 'fr' ? 'Langue' : 'Language'}</span>
+              <span class="rounded bg-[#06B6D4]/20 px-1.5 py-0.5 font-mono text-[10px] text-[#06B6D4]">{lang.toUpperCase()}</span>
+            </button>
+
             <div class="my-1 border-t border-slate-800"></div>
 
             <button
               onclick={logout}
-              class="flex w-full items-center rounded-lg px-3 py-2 text-left text-xs font-semibold text-red-400 hover:bg-red-500/15"
+              class="flex w-full items-center rounded-lg px-3 py-2 text-left text-xs font-semibold text-[#F97316] hover:bg-[#F97316]/15"
             >
-              Déconnexion
+              {lang === 'fr' ? 'Déconnexion' : 'Sign out'}
             </button>
           </div>
         {/if}
@@ -352,6 +383,8 @@
         <NodesView {nodes} onRefresh={refreshAll} />
       {:else if adminMode && user.role === 'admin' && tab === 'eggs'}
         <EggsView {eggs} onRefresh={refreshAll} />
+      {:else if adminMode && user.role === 'admin' && tab === 'integrations'}
+        <IntegrationsView />
       {:else}
         <div class="space-y-6">
           <!-- Vibrant Hero Banner (100% Kestrel Orange + Cyan) -->

@@ -1,0 +1,15 @@
+# Multi-stage ultra-lightweight production Dockerfile for Kestrel Daemon (kestreld)
+FROM rust:1-alpine AS rust-builder
+RUN apk add --no-cache musl-dev
+WORKDIR /app
+COPY Cargo.toml Cargo.lock ./
+COPY crates ./crates
+RUN cargo build --release -p kestreld
+
+FROM alpine:3.21
+RUN apk add --no-cache ca-certificates
+WORKDIR /app
+COPY --from=rust-builder /app/target/release/kestreld /usr/local/bin/kestreld
+EXPOSE 8443 2022
+VOLUME ["/var/lib/kestrel/volumes"]
+CMD ["kestreld"]

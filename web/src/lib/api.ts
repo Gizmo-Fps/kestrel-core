@@ -167,6 +167,49 @@ export interface AdminOverview {
   allocated_disk_mb: number;
 }
 
+export interface ModrinthHit {
+  project_id: string;
+  slug: string;
+  title: string;
+  description: string;
+  author: string;
+  downloads: number;
+  icon_url?: string;
+}
+
+export interface CatalogEggItem {
+  slug: string;
+  name: string;
+  category: string;
+  description: string;
+  docker_image: string;
+}
+
+export interface WebhookConfig {
+  id: string;
+  name: string;
+  kind: 'discord' | 'telegram' | 'generic';
+  url: string;
+  events: string[];
+  enabled: boolean;
+}
+
+export interface ApiKeyPublic {
+  id: string;
+  name: string;
+  prefix: string;
+  created_at: string;
+}
+
+export interface AuditLogEntry {
+  id: string;
+  actor_username: string;
+  action: string;
+  target: string;
+  details: string;
+  created_at: string;
+}
+
 const TOKEN_KEY = 'kestrel_token';
 
 export function getStoredToken(): string | null {
@@ -408,6 +451,71 @@ export const api = {
       body: JSON.stringify({ email }),
     }),
   adminDeleteUser: (id: string) => request<void>(`/api/admin/users/${id}`, { method: 'DELETE' }),
+
+  // Binary Upload
+  uploadBinaryFile: async (serverId: string, path: string, file: File) => {
+    const token = getStoredToken();
+    const res = await fetch(
+      `/api/servers/${serverId}/files/upload?path=${encodeURIComponent(path)}`,
+      {
+        method: 'POST',
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        body: file,
+      }
+    );
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      throw new Error(data.error || `HTTP ${res.status}`);
+    }
+  },
+
+  // Phase 6: Modrinth & Egg Catalog
+  searchModrinth: (q: string, projectType = 'plugin') =>
+    request<{ hits: ModrinthHit[] }>(
+      `/api/mods/search?q=${encodeURIComponent(q)}&project_type=${encodeURIComponent(projectType)}`
+    ),
+  installModrinthMod: (serverId: string, projectId: string, targetDir: string) =>
+    request<{ path: string; size_bytes: number }>(`/api/servers/${serverId}/mods/install`, {
+      method: 'POST',
+      body: JSON.stringify({ project_id: projectId, target_dir: targetDir }),
+    }),
+  eggCatalog: () => request<CatalogEggItem[]>('/api/eggs/catalog'),
+  installCatalogEgg: (slug: string) =>
+    request<EggTemplate>('/api/eggs/catalog/install', {
+      method: 'POST',
+      body: JSON.stringify({ slug }),
+    }),
+
+  // Phase 7: Webhooks, S3 & Migration
+  listWebhooks: () => request<WebhookConfig[]>('/api/admin/webhooks'),
+  createWebhook: (body: { name: string; kind: string; url: string }) =>
+    request<WebhookConfig>('/api/admin/webhooks', { method: 'POST', body: JSON.stringify(body) }),
+  deleteWebhook: (id: string) => request<void>(`/api/admin/webhooks/${id}`, { method: 'DELETE' }),
+  testWebhook: (id: string) => request<void>(`/api/admin/webhooks/${id}/test`, { method: 'POST' }),
+  getS3Config: () => request<Record<string, unknown>>('/api/admin/s3'),
+  saveS3Config: (body: Record<string, unknown>) =>
+    request<Record<string, unknown>>('/api/admin/s3', { method: 'PUT', body: JSON.stringify(body) }),
+  migrateServer: (serverId: string, targetNodeId: string) =>
+    request<unknown>(`/api/admin/servers/${serverId}/migrate`, {
+      method: 'POST',
+      body: JSON.stringify({ target_node_id: targetNodeId }),
+    }),
+
+  // Phase 8: API Keys, Audit Logs & OAuth2
+  listApiKeys: () => request<ApiKeyPublic[]>('/api/auth/api-keys'),
+  createApiKey: (name: string) =>
+    request<{ id: string; name: string; prefix: string; secret_key: string }>('/api/auth/api-keys', {
+      method: 'POST',
+      body: JSON.stringify({ name }),
+    }),
+  deleteApiKey: (id: string) => request<void>(`/api/auth/api-keys/${id}`, { method: 'DELETE' }),
+  listAuditLogs: () => request<AuditLogEntry[]>('/api/admin/audit-logs'),
+  getOauthConfig: () => request<Record<string, unknown>>('/api/admin/oauth'),
+  saveOauthConfig: (body: Record<string, unknown>) =>
+    request<Record<string, unknown>>('/api/admin/oauth', {
+      method: 'PUT',
+      body: JSON.stringify(body),
+    }),
 };
 
 export function formatBytes(bytes: number): string {

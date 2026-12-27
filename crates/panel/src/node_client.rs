@@ -282,6 +282,61 @@ impl NodeClient {
             .await?;
         Ok(())
     }
+
+    pub async fn download_file(
+        &self,
+        node: &Node,
+        secret: &str,
+        server_id: Uuid,
+        rel_path: &str,
+    ) -> Result<Vec<u8>> {
+        let path = format!(
+            "/api/servers/{}/files/download?path={}",
+            server_id,
+            url_encode(rel_path)
+        );
+        let resp = self
+            .send_signed(node, secret, Method::GET, &path, Vec::new())
+            .await?;
+        Ok(resp.bytes().await?.to_vec())
+    }
+
+    pub async fn upload_file(
+        &self,
+        node: &Node,
+        secret: &str,
+        server_id: Uuid,
+        rel_path: &str,
+        bytes: Vec<u8>,
+    ) -> Result<()> {
+        let path = format!(
+            "/api/servers/{}/files/upload?path={}",
+            server_id,
+            url_encode(rel_path)
+        );
+        self.send_signed(node, secret, Method::POST, &path, bytes)
+            .await?;
+        Ok(())
+    }
+
+    pub async fn fetch_url_to_file(
+        &self,
+        node: &Node,
+        secret: &str,
+        server_id: Uuid,
+        url: &str,
+        rel_path: &str,
+    ) -> Result<serde_json::Value> {
+        let path = format!("/api/servers/{}/files/fetch-url", server_id);
+        let body = serde_json::to_vec(&serde_json::json!({
+            "url": url,
+            "path": rel_path
+        }))?;
+        let resp = self
+            .send_signed(node, secret, Method::POST, &path, body)
+            .await?;
+        Ok(resp.json().await?)
+    }
 }
 
 fn url_encode(input: &str) -> String {

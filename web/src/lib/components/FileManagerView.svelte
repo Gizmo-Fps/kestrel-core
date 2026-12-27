@@ -18,7 +18,57 @@
   // Editor modal
   let editingPath = $state<string | null>(null);
   let editingContent = $state('');
+  let visualMode = $state(false);
   let saving = $state(false);
+
+  const isKeyValueFile = $derived(
+    editingPath !== null &&
+      (editingPath.endsWith('.properties') ||
+        editingPath.endsWith('.env') ||
+        editingPath.endsWith('.cfg'))
+  );
+
+  const parsedKvPairs = $derived.by(() => {
+    if (!isKeyValueFile) return [];
+    return editingContent.split(/\r?\n/).map((line, index) => {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith('#') || !line.includes('=')) {
+        return { index, raw: line, isKv: false, key: '', value: '' };
+      }
+      const eq = line.indexOf('=');
+      return {
+        index,
+        raw: line,
+        isKv: true,
+        key: line.slice(0, eq).trim(),
+        value: line.slice(eq + 1),
+      };
+    });
+  });
+
+  function updateKvLine(index: number, key: string, newVal: string) {
+    const lines = editingContent.split(/\r?\n/);
+    lines[index] = `${key}=${newVal}`;
+    editingContent = lines.join('\n');
+  }
+
+  async function handleBinaryUpload(e: Event) {
+    const input = e.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+    error = '';
+    notice = '';
+    const full = currentPath ? `${currentPath}/${file.name}` : file.name;
+    try {
+      await api.uploadBinaryFile(serverId, full, file);
+      notice = `Fichier « ${file.name} » envoyé avec succès !`;
+      await loadDir(currentPath);
+    } catch (err) {
+      error = err instanceof Error ? err.message : String(err);
+    } finally {
+      input.value = '';
+    }
+  }
 
   // Quick create inputs
   let newName = $state('');
@@ -173,6 +223,14 @@
       <div class="flex items-center justify-between border-b border-slate-800 px-4 py-3">
         <span class="font-mono text-xs text-[#06B6D4]">{editingPath}</span>
         <div class="flex gap-2">
+          {#if isKeyValueFile}
+            <button
+              onclick={() => (visualMode = !visualMode)}
+              class="rounded-lg border border-[#06B6D4]/40 bg-[#06B6D4]/15 px-3 py-1.5 text-xs text-[#06B6D4]"
+            >
+              {visualMode ? 'Mode Texte Brut' : 'Éditeur Visuel'}
+            </button>
+          {/if}
           <button
             onclick={() => (editingPath = null)}
             class="rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300 hover:text-white"
@@ -188,11 +246,28 @@
           </button>
         </div>
       </div>
-      <textarea
-        bind:value={editingContent}
-        rows="18"
-        class="w-full bg-[#080B12] p-4 font-mono text-xs text-slate-100 focus:outline-none"
-      ></textarea>
+      {#if visualMode && isKeyValueFile}
+        <div class="max-h-[420px] space-y-2.5 overflow-y-auto bg-[#080B12] p-4">
+          {#each parsedKvPairs as row}
+            {#if row.isKv}
+              <div class="grid grid-cols-1 items-center gap-2 sm:grid-cols-3">
+                <span class="font-mono text-xs text-[#F97316]">{row.key}</span>
+                <input
+                  value={row.value}
+                  oninput={(e) => updateKvLine(row.index, row.key, (e.target as HTMLInputElement).value)}
+                  class="sm:col-span-2 rounded-lg border border-slate-700 bg-[#0B0F17] px-3 py-1.5 font-mono text-xs text-white focus:border-[#06B6D4] focus:outline-none"
+                />
+              </div>
+            {/if}
+          {/each}
+        </div>
+      {:else}
+        <textarea
+          bind:value={editingContent}
+          rows="18"
+          class="w-full bg-[#080B12] p-4 font-mono text-xs text-slate-100 focus:outline-none"
+        ></textarea>
+      {/if}
     </div>
   {:else}
     <!-- Toolbar & Breadcrumbs -->
@@ -229,6 +304,10 @@
           >
             + Dossier
           </button>
+          <label class="cursor-pointer rounded-lg bg-[#06B6D4]/20 px-3 py-1.5 text-xs font-semibold text-[#06B6D4] hover:bg-[#06B6D4]/30">
+            ↑ Envoyer un fichier
+            <input type="file" onchange={handleBinaryUpload} class="hidden" />
+          </label>
         </div>
       </div>
 

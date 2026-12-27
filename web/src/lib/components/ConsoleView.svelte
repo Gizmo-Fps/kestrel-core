@@ -4,6 +4,7 @@
   import { FitAddon } from '@xterm/addon-fit';
   import { api, formatBytes, type Server, type ServerStats } from '../api';
   import FileManagerView from './FileManagerView.svelte';
+  import ModsView from './ModsView.svelte';
   import ServerAdminTab from './ServerAdminTab.svelte';
   import Sparkline from './Sparkline.svelte';
 
@@ -14,9 +15,9 @@
   }
 
   let { server, onBack, onRefresh }: Props = $props();
-  let subTab = $state<'console' | 'files' | 'backups' | 'schedules' | 'subusers' | 'network'>(
-    'console'
-  );
+  let subTab = $state<
+    'console' | 'files' | 'mods' | 'backups' | 'schedules' | 'subusers' | 'network'
+  >('console');
 
   let termContainer: HTMLDivElement | undefined = $state();
   let terminal: Terminal | null = null;
@@ -235,6 +236,14 @@
       Fichiers & SFTP
     </button>
     <button
+      onclick={() => (subTab = 'mods')}
+      class="rounded-lg px-3.5 py-1.5 text-xs font-semibold transition {subTab === 'mods'
+        ? 'bg-[#F97316]/15 text-[#F97316] border border-[#F97316]/30'
+        : 'text-slate-400 hover:text-white'}"
+    >
+      Mods & Plugins
+    </button>
+    <button
       onclick={() => (subTab = 'backups')}
       class="rounded-lg px-3.5 py-1.5 text-xs font-semibold transition {subTab === 'backups'
         ? 'bg-[#F97316]/15 text-[#F97316] border border-[#F97316]/30'
@@ -270,6 +279,8 @@
 
   {#if subTab === 'files'}
     <FileManagerView serverId={server.id} />
+  {:else if subTab === 'mods'}
+    <ModsView serverId={server.id} />
   {:else if subTab === 'backups' || subTab === 'schedules' || subTab === 'subusers' || subTab === 'network'}
     <ServerAdminTab {server} section={subTab} />
   {:else}

@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { api, type EggTemplate } from '../api';
+  import { onMount } from 'svelte';
+  import { api, type CatalogEggItem, type EggTemplate } from '../api';
 
   interface Props {
     eggs: EggTemplate[];
@@ -10,8 +11,29 @@
 
   let showImport = $state(false);
   let jsonText = $state('');
+  let catalog = $state<CatalogEggItem[]>([]);
   let feedback = $state('');
   let error = $state('');
+
+  onMount(async () => {
+    try {
+      catalog = await api.eggCatalog();
+    } catch {
+      // ignore
+    }
+  });
+
+  async function installFromCatalog(slug: string) {
+    error = '';
+    feedback = '';
+    try {
+      const created = await api.installCatalogEgg(slug);
+      feedback = `Modèle « ${created.name} » installé depuis le catalogue !`;
+      onRefresh();
+    } catch (err) {
+      error = err instanceof Error ? err.message : String(err);
+    }
+  }
 
   async function importEgg(e: Event) {
     e.preventDefault();
@@ -134,4 +156,35 @@
       </div>
     {/each}
   </div>
+
+  {#if catalog.length > 0}
+    <div class="pt-4 space-y-3">
+      <div>
+        <h3 class="text-base font-bold text-white">Catalogue Communautaire (1-Clic)</h3>
+        <p class="text-xs text-slate-400">Installez instantanément des modèles prêts à l'emploi sans télécharger de JSON.</p>
+      </div>
+      <div class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+        {#each catalog as item (item.slug)}
+          <div class="kestrel-card-dual flex flex-col justify-between rounded-xl p-4">
+            <div>
+              <div class="flex items-center justify-between">
+                <h4 class="text-sm font-bold text-white">{item.name}</h4>
+                <span class="rounded bg-[#06B6D4]/20 px-2 py-0.5 text-[10px] font-bold text-[#06B6D4]">{item.category}</span>
+              </div>
+              <p class="mt-1 text-xs text-slate-300">{item.description}</p>
+            </div>
+            <div class="mt-3 flex items-center justify-between border-t border-slate-800/80 pt-3">
+              <span class="font-mono text-[10px] text-slate-400 truncate max-w-[180px]">{item.docker_image}</span>
+              <button
+                onclick={() => installFromCatalog(item.slug)}
+                class="kestrel-btn-cyan rounded-lg px-3 py-1 text-[11px]"
+              >
+                + Installer
+              </button>
+            </div>
+          </div>
+        {/each}
+      </div>
+    </div>
+  {/if}
 </div>

@@ -1,0 +1,31 @@
+services:
+  kestrel-panel:
+    build:
+      context: .
+      dockerfile: Dockerfile.panel
+    container_name: kestrel-panel
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    volumes:
+      - kestrel_panel_data:/data
+    environment:
+      KESTREL_PANEL_BIND: "0.0.0.0:3000"
+      KESTREL_DATABASE_URL: "sqlite:///data/kestrel.db?mode=rwc"
+
+  kestreld:
+    build:
+      context: .
+      dockerfile: Dockerfile.daemon
+    container_name: kestreld
+    restart: unless-stopped
+    ports:
+      - "8443:8443"
+      - "2022:2022"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./kestreld.toml:/app/kestreld.toml:ro
+      - /var/lib/kestrel/volumes:/var/lib/kestrel/volumes
+
+volumes:
+  kestrel_panel_data:

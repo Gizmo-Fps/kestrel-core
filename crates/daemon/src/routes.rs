@@ -1,6 +1,7 @@
 use axum::{
+    body::Bytes,
     extract::{Path, Query, State},
-    http::StatusCode,
+    http::{header, StatusCode},
     middleware,
     response::IntoResponse,
     routing::{delete, get, post},
@@ -44,6 +45,9 @@ pub fn build_router(state: Arc<DaemonState>) -> Router {
         .route("/api/servers/{id}/files/rename", post(rename_file))
         .route("/api/servers/{id}/files/compress", post(compress_files))
         .route("/api/servers/{id}/files/decompress", post(decompress_files))
+        .route("/api/servers/{id}/files/download", get(download_file))
+        .route("/api/servers/{id}/files/upload", post(upload_file))
+        .route("/api/servers/{id}/files/fetch-url", post(fetch_url_to_file))
         .route("/api/servers/{id}/backups", post(create_backup_route))
         .route(
             "/api/servers/{id}/backups/{backup_id}/restore",
@@ -314,5 +318,80 @@ async fn delete_backup_route(
     match backups::delete_backup(&state.config.data_dir, id, backup_id) {
         Ok(()) => StatusCode::NO_CONTENT.into_response(),
         Err(err) => api_error(StatusCode::INTERNAL_SERVER_ERROR, err.to_string()),
+    }
+}
+
+async fn download_file(
+    State(state): State<Arc<DaemonState>>,
+    Path(id): Path<Uuid>,
+    Query(q): Query<PathQuery>,
+) -> impl IntoResponse {
+    match files::read_binary_file(&state.config.data_dir, id, &q.path) {
+        Ok((filename, bytes)) => (
+            StatusCode::OK,
+            [
+                (header::CONTENT_TYPE, "application/octet-stream".to_string()),
+                (
+                    header::CONTENT_DISPOSITION,
+                    format!("attachment; filename=\"{}\"", filename.replace('"', "")),
+                ),
+            ],
+            bytes,
+        )
+            .into_response(),
+        Err(err) => api_error(StatusCode::BAD_REQUEST, err.to_string()),
+    }
+}
+
+async fn upload_file(
+    State(state): State<Arc<DaemonState>>,
+    Path(id): Path<Uuid>,
+    Query(q): Query<PathQuery>,
+    body: Bytes,
+) -> impl IntoResponse {
+    match files::write_binary_file(&state.config.data_dir, id, &q.path, &body) {
+        Ok(()) => StatusCode::CREATED.into_response(),
+        Err(err) => api_error(StatusCode::BAD_REQUEST, err.to_string()),
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct FetchUrlRequest {
+    url: String,
+    path: String,
+}
+
+async fn fetch_url_to_file(
+    State(state): State<Arc<DaemonState>>,
+    Path(id): Path<Uuid>,
+    Json(payload): Json<FetchUrlRequest>,
+) -> impl IntoResponse {
+    if !payload.url.starts_with("https://") {
+        return api_error(
+            StatusCode::BAD_REQUEST,
+            "only https:// URLs are allowed for direct download".to_string(),
+        );
+    }
+    let resp = match reqwest::get(&payload.url).await {
+        Ok(r) if r.status().is_success() => r,
+        Ok(r) => {
+            return api_error(
+                StatusCode::BAD_GATEWAY,
+                format!("remote download returned {}", r.status()),
+            )
+        }
+        Err(err) => return api_error(StatusCode::BAD_GATEWAY, err.to_string()),
+    };
+    let bytes = match resp.bytes().await {
+        Ok(b) => b,
+        Err(err) => return api_error(StatusCode::BAD_GATEWAY, err.to_string()),
+    };
+    match files::write_binary_file(&state.config.data_dir, id, &payload.path, &bytes) {
+        Ok(()) => (
+            StatusCode::CREATED,
+            Json(serde_json::json!({ "path": payload.path, "size_bytes": bytes.len() })),
+        )
+            .into_response(),
+        Err(err) => api_error(StatusCode::BAD_REQUEST, err.to_string()),
     }
 }

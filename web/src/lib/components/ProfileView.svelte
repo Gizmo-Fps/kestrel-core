@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { api, type UserPublic } from '../api';
+  import { onMount } from 'svelte';
+  import { api, type ApiKeyPublic, type UserPublic } from '../api';
   import SecurityView from './SecurityView.svelte';
 
   interface Props {
@@ -8,6 +9,38 @@
   }
 
   let { user, onUserUpdated }: Props = $props();
+
+  let apiKeys = $state<ApiKeyPublic[]>([]);
+  let newKeyName = $state('');
+  let createdSecretKey = $state<string | null>(null);
+
+  async function loadKeys() {
+    try {
+      apiKeys = await api.listApiKeys();
+    } catch {
+      // ignore
+    }
+  }
+
+  onMount(loadKeys);
+
+  async function generateKey(e: Event) {
+    e.preventDefault();
+    if (!newKeyName.trim()) return;
+    try {
+      const res = await api.createApiKey(newKeyName.trim());
+      createdSecretKey = res.secret_key;
+      newKeyName = '';
+      await loadKeys();
+    } catch (err) {
+      error = err instanceof Error ? err.message : String(err);
+    }
+  }
+
+  async function revokeKey(id: string) {
+    await api.deleteApiKey(id);
+    await loadKeys();
+  }
 
   let username = $state('');
   let avatarUrl = $state('');
@@ -247,4 +280,49 @@
 
   <!-- 2FA TOTP Section -->
   <SecurityView {user} {onUserUpdated} />
+
+  <!-- Personal API Keys (Phase 8) -->
+  <div class="kestrel-card rounded-2xl p-6 space-y-4">
+    <div>
+      <h3 class="text-sm font-bold text-white">Clés API personnelles</h3>
+      <p class="text-xs text-slate-400">
+        Connectez vos bots Discord ou scripts d'automatisation avec un en-tête <code class="text-[#06B6D4]">Authorization: Bearer kc_...</code>.
+      </p>
+    </div>
+
+    {#if createdSecretKey}
+      <div class="rounded-xl border border-[#06B6D4]/50 bg-[#06B6D4]/15 p-3.5 text-xs">
+        <div class="font-bold text-[#06B6D4]">Clé créée (copiez-la maintenant, elle ne sera plus affichée) :</div>
+        <div class="mt-1.5 break-all rounded bg-[#070A11] p-2 font-mono text-white">{createdSecretKey}</div>
+      </div>
+    {/if}
+
+    <form onsubmit={generateKey} class="flex gap-2">
+      <input
+        bind:value={newKeyName}
+        required
+        placeholder="Ex: Bot Discord Communauté"
+        class="flex-1 rounded-xl border border-slate-700 bg-[#0B0F17] px-3.5 py-2 text-xs text-white"
+      />
+      <button type="submit" class="kestrel-btn-primary rounded-xl px-4 py-2 text-xs">
+        + Générer une clé
+      </button>
+    </form>
+
+    <div class="divide-y divide-slate-800/80">
+      {#each apiKeys as k (k.id)}
+        <div class="flex items-center justify-between py-2.5 text-xs">
+          <div>
+            <span class="font-semibold text-white">{k.name}</span>
+            <span class="ml-2 font-mono text-slate-400">{k.prefix}…</span>
+          </div>
+          <button onclick={() => revokeKey(k.id)} class="rounded bg-slate-800 px-2.5 py-1 text-slate-300 hover:text-white">
+            Révoquer
+          </button>
+        </div>
+      {:else}
+        <p class="py-2 text-xs text-slate-500">Aucune clé API active.</p>
+      {/each}
+    </div>
+  </div>
 </div>

@@ -14,6 +14,7 @@ use chrono::Utc;
 use jsonwebtoken::{decode, encode, Algorithm, DecodingKey, EncodingKey, Header, Validation};
 use kestrel_shared::protocol::ApiErrorResponse;
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use std::sync::Arc;
 use totp_rs::{Algorithm as TotpAlgorithm, Secret, TOTP};
 use uuid::Uuid;
@@ -139,6 +140,22 @@ pub async fn require_panel_auth(
     let Some(token) = auth_header.and_then(|h| h.strip_prefix("Bearer ")) else {
         return unauthorized("missing or invalid Authorization header");
     };
+
+    // Support both Personal API Keys (`kc_...`) and standard Session JWTs
+    if token.starts_with("kc_") {
+        let key_hash = hex::encode(Sha256::digest(token.as_bytes()));
+        match state.db.find_user_by_api_key_hash(&key_hash).await {
+            Ok(Some(u)) => {
+                req.extensions_mut().insert(AuthenticatedUser {
+                    user_id: u.id,
+                    username: u.username,
+                    role: u.role,
+                });
+                return next.run(req).await;
+            }
+            _ => return unauthorized("invalid API key"),
+        }
+    }
 
     let Ok(claims) = verify_panel_jwt(&state.jwt_secret, token) else {
         return unauthorized("invalid or expired session token");

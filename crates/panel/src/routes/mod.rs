@@ -1,5 +1,6 @@
 pub mod admin;
 pub mod auth;
+pub mod ecosystem;
 pub mod eggs;
 pub mod files;
 pub mod nodes;
@@ -10,9 +11,19 @@ use kestrel_shared::protocol::ApiErrorResponse;
 use serde_json::json;
 use std::sync::Arc;
 
-use crate::{auth::require_panel_auth, state::PanelState};
+use crate::{
+    auth::require_panel_auth,
+    ratelimit::{rate_limit_auth, AuthRateLimiter},
+    state::PanelState,
+};
 
 pub fn build_router(state: Arc<PanelState>) -> Router {
+    let limiter = AuthRateLimiter::default();
+    let public_auth = auth::public_router().layer(middleware::from_fn_with_state(
+        limiter,
+        rate_limit_auth,
+    ));
+
     let protected = Router::new()
         .merge(auth::protected_router())
         .merge(nodes::router())
@@ -20,6 +31,7 @@ pub fn build_router(state: Arc<PanelState>) -> Router {
         .merge(eggs::router())
         .merge(files::router())
         .merge(admin::router())
+        .merge(ecosystem::router())
         .layer(middleware::from_fn_with_state(
             state.clone(),
             require_panel_auth,
@@ -27,7 +39,7 @@ pub fn build_router(state: Arc<PanelState>) -> Router {
 
     Router::new()
         .route("/health", get(health))
-        .merge(auth::public_router())
+        .merge(public_auth)
         .merge(protected)
         .with_state(state)
 }

@@ -7,7 +7,8 @@ use std::io;
 use std::path::{Component, Path, PathBuf};
 use uuid::Uuid;
 
-const MAX_READ_BYTES: u64 = 5 * 1024 * 1024; // 5 MiB
+const MAX_READ_BYTES: u64 = 5 * 1024 * 1024; // 5 MiB text editor
+const MAX_BINARY_BYTES: usize = 100 * 1024 * 1024; // 100 MiB binary upload/download
 
 /// Resolves a user-supplied relative path safely inside `<data_dir>/<server_id>`.
 /// Strictly rejects `..` traversal, root prefixes, and symlink escapes.
@@ -111,6 +112,34 @@ pub fn write_text_file(data_dir: &Path, server_id: Uuid, rel: &str, content: &st
         fs::create_dir_all(parent)?;
     }
     fs::write(&target, content)?;
+    Ok(())
+}
+
+pub fn read_binary_file(data_dir: &Path, server_id: Uuid, rel: &str) -> Result<(String, Vec<u8>)> {
+    let target = resolve_safe_path(data_dir, server_id, rel)?;
+    let meta = fs::metadata(&target).context("file not found")?;
+    if meta.is_dir() {
+        bail!("cannot download a directory directly");
+    }
+    if meta.len() as usize > MAX_BINARY_BYTES {
+        bail!("file exceeds 100 MiB download limit");
+    }
+    let name = target
+        .file_name()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_else(|| "download.bin".into());
+    Ok((name, fs::read(&target)?))
+}
+
+pub fn write_binary_file(data_dir: &Path, server_id: Uuid, rel: &str, bytes: &[u8]) -> Result<()> {
+    if bytes.len() > MAX_BINARY_BYTES {
+        bail!("upload exceeds 100 MiB limit");
+    }
+    let target = resolve_safe_path(data_dir, server_id, rel)?;
+    if let Some(parent) = target.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    fs::write(&target, bytes)?;
     Ok(())
 }
 

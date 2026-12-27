@@ -1,0 +1,16 @@
+{
+  "name": "Kestrel Core",
+  "short_name": "Kestrel",
+  "description": "Ultra-fast multi-node game & application server panel",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#070A11",
+  "theme_color": "#F97316",
+  "icons": [
+    {
+      "src": "/logo.jpg",
+      "sizes": "512x512",
+      "type": "image/jpeg"
+    }
+  ]
+}

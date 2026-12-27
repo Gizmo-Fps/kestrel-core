@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Statut-Phase%204%20Termin%C3%A9e-F97316?style=for-the-badge" alt="Statut" />
+  <img src="https://img.shields.io/badge/Statut-v1.0%20Compl%C3%A8te-F97316?style=for-the-badge" alt="Statut" />
   <img src="https://img.shields.io/badge/Mode-Multi--N%C5%93uds-06B6D4?style=for-the-badge" alt="Multi-Nœuds" />
   <img src="https://img.shields.io/badge/Usage-Perso%20%26%20Communautaire-0B0F17?style=for-the-badge" alt="Usage" />
 </p>
@@ -90,13 +90,34 @@ Pensé aussi bien pour un **usage personnel** que pour les **communautés**, Kes
 | Planificateur de tâches (redémarrages, commandes, sauvegardes) | 🟢 Terminé |
 | Gestion complète des allocations réseau (IP & ports) | 🟢 Terminé |
 
-### Phase 5 — Polissage & Version 1.0
+### Phase 5 — Polissage, Sécurité & Version 1.0
 | Étape | État |
 | :--- | :---: |
-| Optimisations globales et vérifications de sécurité | ⚪ À venir |
-| Installation rapide simplifiée pour le panneau et les nœuds | ⚪ À venir |
-| Documentation utilisateur complète | ⚪ À venir |
-| Publication officielle de la **v1.0** | ⚪ À venir |
+| Optimisations globales, audit de sécurité, rate-limiting et journaux d'audit | 🟢 Terminé |
+| Envoi/téléchargement de fichiers binaires et contrôle d'accès RBAC complet | 🟢 Terminé |
+| Installation rapide simplifiée pour le panneau et les nœuds | 🟢 Terminé |
+| Publication officielle de la **v1.0** | 🟢 Terminé |
+
+### Phase 6 — Écosystème Gaming & 1-Clic
+| Étape | État |
+| :--- | :---: |
+| Gestionnaire intégré de Mods & Plugins (Modrinth en 1 clic) | 🟢 Terminé |
+| Catalogue intégré d'Eggs communautaires (jeux & services prêts à l'emploi) | 🟢 Terminé |
+| Éditeur visuel de fichiers de configuration (`.properties`, `.env`) | 🟢 Terminé |
+
+### Phase 7 — Cloud, Haute Disponibilité & Alertes
+| Étape | État |
+| :--- | :---: |
+| Sauvegardes Cloud externes compatibles S3 (R2, B2, MinIO, AWS) | 🟢 Terminé |
+| Migration de serveurs entre nœuds (VPS → VPS) | 🟢 Terminé |
+| Alertes & Webhooks temps réel (Discord, Telegram, webhooks personnalisés) | 🟢 Terminé |
+
+### Phase 8 — Extensibilité, Connexion Moderne & Mobile
+| Étape | État |
+| :--- | :---: |
+| Clés API personnelles pour l'automatisation et les bots | 🟢 Terminé |
+| Connexion externe (OAuth2 Discord / GitHub) | 🟢 Terminé |
+| Interface multi-langue (Français / Anglais) et mode application mobile (PWA) | 🟢 Terminé |
 
 ---
 

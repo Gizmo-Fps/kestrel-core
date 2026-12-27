@@ -1,6 +1,7 @@
 use axum::{
+    body::Bytes,
     extract::{Extension, Path, Query, State},
-    http::StatusCode,
+    http::{header, StatusCode},
     response::IntoResponse,
     routing::{get, post},
     Json, Router,
@@ -29,6 +30,8 @@ pub fn router() -> Router<Arc<PanelState>> {
         .route("/api/servers/{id}/files/rename", post(rename_file))
         .route("/api/servers/{id}/files/compress", post(compress_files))
         .route("/api/servers/{id}/files/decompress", post(decompress_files))
+        .route("/api/servers/{id}/files/download", get(download_file))
+        .route("/api/servers/{id}/files/upload", post(upload_file))
         .route("/api/servers/{id}/sftp", get(sftp_details))
 }
 
@@ -248,4 +251,59 @@ async fn sftp_details(
         }),
     )
         .into_response()
+}
+
+async fn download_file(
+    State(state): State<Arc<PanelState>>,
+    Path(id): Path<Uuid>,
+    Query(q): Query<PathQuery>,
+) -> impl IntoResponse {
+    let rec = match resolve_server_node(&state, id).await {
+        Ok(r) => r,
+        Err(resp) => return resp,
+    };
+
+    match state
+        .node_client
+        .download_file(&rec.node, &rec.secret, id, &q.path)
+        .await
+    {
+        Ok(bytes) => {
+            let filename = q.path.rsplit('/').next().unwrap_or("file.bin").replace('"', "");
+            (
+                StatusCode::OK,
+                [
+                    (header::CONTENT_TYPE, "application/octet-stream".to_string()),
+                    (
+                        header::CONTENT_DISPOSITION,
+                        format!("attachment; filename=\"{}\"", filename),
+                    ),
+                ],
+                bytes,
+            )
+                .into_response()
+        }
+        Err(err) => api_error(StatusCode::BAD_GATEWAY, err.to_string()),
+    }
+}
+
+async fn upload_file(
+    State(state): State<Arc<PanelState>>,
+    Path(id): Path<Uuid>,
+    Query(q): Query<PathQuery>,
+    body: Bytes,
+) -> impl IntoResponse {
+    let rec = match resolve_server_node(&state, id).await {
+        Ok(r) => r,
+        Err(resp) => return resp,
+    };
+
+    match state
+        .node_client
+        .upload_file(&rec.node, &rec.secret, id, &q.path, body.to_vec())
+        .await
+    {
+        Ok(()) => StatusCode::CREATED.into_response(),
+        Err(err) => api_error(StatusCode::BAD_GATEWAY, err.to_string()),
+    }
 }

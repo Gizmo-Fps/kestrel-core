@@ -15,8 +15,8 @@ use uuid::Uuid;
 
 use crate::state::DaemonState;
 
-/// Maximum signed request body size (2 MiB) to prevent memory exhaustion.
-const MAX_SIGNED_BODY_BYTES: usize = 2 * 1024 * 1024;
+/// Maximum signed request body size (100 MiB) to allow binary uploads while preventing DoS.
+const MAX_SIGNED_BODY_BYTES: usize = 100 * 1024 * 1024;
 
 pub async fn require_panel_hmac(
     State(state): State<Arc<DaemonState>>,

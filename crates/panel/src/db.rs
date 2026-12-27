@@ -1,3 +1,4 @@
+use crate::webhooks::WebhookConfig;
 use anyhow::Result;
 use chrono::{DateTime, Utc};
 use kestrel_shared::{
@@ -14,6 +15,25 @@ use uuid::Uuid;
 #[derive(Clone)]
 pub struct Database {
     pool: SqlitePool,
+}
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct AuditLogEntry {
+    pub id: Uuid,
+    pub actor_username: String,
+    pub action: String,
+    pub target: String,
+    pub details: String,
+    pub created_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct ApiKeyPublic {
+    pub id: Uuid,
+    pub user_id: Uuid,
+    pub name: String,
+    pub prefix: String,
+    pub created_at: DateTime<Utc>,
 }
 
 #[derive(Debug, Clone)]
@@ -212,6 +232,63 @@ impl Database {
                 UNIQUE(node_id, ip, port),
                 FOREIGN KEY (node_id) REFERENCES nodes(id) ON DELETE CASCADE,
                 FOREIGN KEY (server_id) REFERENCES servers(id) ON DELETE SET NULL
+            );
+            "#,
+        )
+        .execute(&self.pool)
+        .await?;
+
+        sqlx::query(
+            r#"
+            CREATE TABLE IF NOT EXISTS audit_logs (
+                id TEXT PRIMARY KEY NOT NULL,
+                actor_username TEXT NOT NULL,
+                action TEXT NOT NULL,
+                target TEXT NOT NULL,
+                details TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            );
+            "#,
+        )
+        .execute(&self.pool)
+        .await?;
+
+        sqlx::query(
+            r#"
+            CREATE TABLE IF NOT EXISTS webhooks (
+                id TEXT PRIMARY KEY NOT NULL,
+                name TEXT NOT NULL,
+                kind TEXT NOT NULL,
+                url TEXT NOT NULL,
+                events_json TEXT NOT NULL,
+                enabled INTEGER NOT NULL DEFAULT 1
+            );
+            "#,
+        )
+        .execute(&self.pool)
+        .await?;
+
+        sqlx::query(
+            r#"
+            CREATE TABLE IF NOT EXISTS api_keys (
+                id TEXT PRIMARY KEY NOT NULL,
+                user_id TEXT NOT NULL,
+                name TEXT NOT NULL,
+                prefix TEXT NOT NULL,
+                key_hash TEXT UNIQUE NOT NULL,
+                created_at TEXT NOT NULL,
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+            );
+            "#,
+        )
+        .execute(&self.pool)
+        .await?;
+
+        sqlx::query(
+            r#"
+            CREATE TABLE IF NOT EXISTS panel_settings (
+                key TEXT PRIMARY KEY NOT NULL,
+                value_json TEXT NOT NULL
             );
             "#,
         )
@@ -872,6 +949,208 @@ impl Database {
             .execute(&self.pool)
             .await?;
         Ok(res.rows_affected())
+    }
+
+    pub async fn update_server_node(&self, server_id: Uuid, new_node_id: Uuid) -> Result<u64> {
+        let res = sqlx::query("UPDATE servers SET node_id = ?1 WHERE id = ?2")
+            .bind(new_node_id.to_string())
+            .bind(server_id.to_string())
+            .execute(&self.pool)
+            .await?;
+        Ok(res.rows_affected())
+    }
+
+    // ---- Audit Logs ----
+
+    pub async fn insert_audit_log(
+        &self,
+        actor_username: &str,
+        action: &str,
+        target: &str,
+        details: &str,
+    ) -> Result<()> {
+        sqlx::query(
+            "INSERT INTO audit_logs (id, actor_username, action, target, details, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        )
+        .bind(Uuid::new_v4().to_string())
+        .bind(actor_username)
+        .bind(action)
+        .bind(target)
+        .bind(details)
+        .bind(Utc::now().to_rfc3339())
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    pub async fn list_audit_logs(&self, limit: i64) -> Result<Vec<AuditLogEntry>> {
+        let rows = sqlx::query(
+            "SELECT id, actor_username, action, target, details, created_at FROM audit_logs ORDER BY created_at DESC LIMIT ?1",
+        )
+        .bind(limit)
+        .fetch_all(&self.pool)
+        .await?;
+
+        rows.into_iter()
+            .map(|r| {
+                let id: String = r.try_get("id")?;
+                let created: String = r.try_get("created_at")?;
+                Ok(AuditLogEntry {
+                    id: Uuid::parse_str(&id)?,
+                    actor_username: r.try_get("actor_username")?,
+                    action: r.try_get("action")?,
+                    target: r.try_get("target")?,
+                    details: r.try_get("details")?,
+                    created_at: DateTime::parse_from_rfc3339(&created)?.with_timezone(&Utc),
+                })
+            })
+            .collect()
+    }
+
+    // ---- Webhooks ----
+
+    pub async fn insert_webhook(&self, hook: &WebhookConfig) -> Result<()> {
+        sqlx::query(
+            "INSERT INTO webhooks (id, name, kind, url, events_json, enabled) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        )
+        .bind(hook.id.to_string())
+        .bind(&hook.name)
+        .bind(&hook.kind)
+        .bind(&hook.url)
+        .bind(serde_json::to_string(&hook.events)?)
+        .bind(if hook.enabled { 1_i64 } else { 0_i64 })
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    pub async fn list_webhooks(&self) -> Result<Vec<WebhookConfig>> {
+        let rows = sqlx::query("SELECT id, name, kind, url, events_json, enabled FROM webhooks")
+            .fetch_all(&self.pool)
+            .await?;
+        rows.into_iter()
+            .map(|r| {
+                let id: String = r.try_get("id")?;
+                let events_json: String = r.try_get("events_json")?;
+                let enabled: i64 = r.try_get("enabled")?;
+                Ok(WebhookConfig {
+                    id: Uuid::parse_str(&id)?,
+                    name: r.try_get("name")?,
+                    kind: r.try_get("kind")?,
+                    url: r.try_get("url")?,
+                    events: serde_json::from_str(&events_json)?,
+                    enabled: enabled != 0,
+                })
+            })
+            .collect()
+    }
+
+    pub async fn delete_webhook(&self, id: Uuid) -> Result<u64> {
+        let res = sqlx::query("DELETE FROM webhooks WHERE id = ?1")
+            .bind(id.to_string())
+            .execute(&self.pool)
+            .await?;
+        Ok(res.rows_affected())
+    }
+
+    // ---- Personal API Keys ----
+
+    pub async fn insert_api_key(
+        &self,
+        id: Uuid,
+        user_id: Uuid,
+        name: &str,
+        prefix: &str,
+        key_hash: &str,
+    ) -> Result<()> {
+        sqlx::query(
+            "INSERT INTO api_keys (id, user_id, name, prefix, key_hash, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        )
+        .bind(id.to_string())
+        .bind(user_id.to_string())
+        .bind(name)
+        .bind(prefix)
+        .bind(key_hash)
+        .bind(Utc::now().to_rfc3339())
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    pub async fn list_api_keys(&self, user_id: Uuid) -> Result<Vec<ApiKeyPublic>> {
+        let rows = sqlx::query(
+            "SELECT id, user_id, name, prefix, created_at FROM api_keys WHERE user_id = ?1 ORDER BY created_at DESC",
+        )
+        .bind(user_id.to_string())
+        .fetch_all(&self.pool)
+        .await?;
+
+        rows.into_iter()
+            .map(|r| {
+                let id: String = r.try_get("id")?;
+                let uid: String = r.try_get("user_id")?;
+                let created: String = r.try_get("created_at")?;
+                Ok(ApiKeyPublic {
+                    id: Uuid::parse_str(&id)?,
+                    user_id: Uuid::parse_str(&uid)?,
+                    name: r.try_get("name")?,
+                    prefix: r.try_get("prefix")?,
+                    created_at: DateTime::parse_from_rfc3339(&created)?.with_timezone(&Utc),
+                })
+            })
+            .collect()
+    }
+
+    pub async fn find_user_by_api_key_hash(&self, key_hash: &str) -> Result<Option<UserRecord>> {
+        let row = sqlx::query(
+            r#"
+            SELECT u.id, u.username, u.email, u.password_hash, u.role, u.totp_secret, u.totp_enabled, u.avatar_url
+            FROM api_keys k
+            INNER JOIN users u ON u.id = k.user_id
+            WHERE k.key_hash = ?1
+            "#,
+        )
+        .bind(key_hash)
+        .fetch_optional(&self.pool)
+        .await?;
+
+        row.map(row_to_user).transpose()
+    }
+
+    pub async fn delete_api_key(&self, user_id: Uuid, key_id: Uuid) -> Result<u64> {
+        let res = sqlx::query("DELETE FROM api_keys WHERE id = ?1 AND user_id = ?2")
+            .bind(key_id.to_string())
+            .bind(user_id.to_string())
+            .execute(&self.pool)
+            .await?;
+        Ok(res.rows_affected())
+    }
+
+    // ---- Panel Settings (S3, OAuth2) ----
+
+    pub async fn get_setting(&self, key: &str) -> Result<Option<serde_json::Value>> {
+        let row = sqlx::query("SELECT value_json FROM panel_settings WHERE key = ?1")
+            .bind(key)
+            .fetch_optional(&self.pool)
+            .await?;
+        match row {
+            Some(r) => {
+                let raw: String = r.try_get("value_json")?;
+                Ok(Some(serde_json::from_str(&raw)?))
+            }
+            None => Ok(None),
+        }
+    }
+
+    pub async fn set_setting(&self, key: &str, val: &serde_json::Value) -> Result<()> {
+        sqlx::query(
+            "INSERT INTO panel_settings (key, value_json) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json",
+        )
+        .bind(key)
+        .bind(serde_json::to_string(val)?)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
     }
 }
 
