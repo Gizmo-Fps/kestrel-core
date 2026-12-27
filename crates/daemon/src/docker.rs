@@ -1,17 +1,21 @@
 use anyhow::{anyhow, Context, Result};
 use bollard::{
     container::{
-        Config, CreateContainerOptions, InspectContainerOptions, KillContainerOptions,
-        RemoveContainerOptions, RestartContainerOptions, StartContainerOptions,
-        StopContainerOptions,
+        AttachContainerOptions, Config, CreateContainerOptions, InspectContainerOptions,
+        KillContainerOptions, LogsOptions, RemoveContainerOptions, RestartContainerOptions,
+        StartContainerOptions, StatsOptions, StopContainerOptions,
     },
     image::CreateImageOptions,
     models::{HostConfig, PortBinding},
     network::CreateNetworkOptions,
     Docker,
 };
-use futures_util::TryStreamExt;
-use kestrel_shared::server::{PowerAction, ServerSpec, ServerState};
+use futures_util::{StreamExt, TryStreamExt};
+use kestrel_shared::{
+    protocol::ServerStats,
+    server::{PowerAction, ServerSpec, ServerState},
+};
+use tokio::io::AsyncWriteExt;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use tracing::{info, warn};
@@ -314,6 +318,156 @@ impl DockerRuntime {
         info!(server_id = %server_id, "Removed server container and data directory");
         Ok(())
     }
+
+    /// Sends a single command line to the container's STDIN.
+    pub async fn send_command(&self, server_id: Uuid, command: &str) -> Result<()> {
+        let docker = self.require_client()?;
+        let name = Self::container_name(server_id);
+
+        let attached = docker
+            .attach_container(
+                &name,
+                Some(AttachContainerOptions::<String> {
+                    stdin: Some(true),
+                    stream: Some(true),
+                    ..Default::default()
+                }),
+            )
+            .await?;
+
+        let mut input = attached.input;
+        let line = format!("{}\n", command);
+        input.write_all(line.as_bytes()).await?;
+        input.flush().await?;
+        Ok(())
+    }
+
+    /// Spawns a log stream reader that sends decoded stdout/stderr chunks onto `tx`.
+    pub fn spawn_log_stream(
+        &self,
+        server_id: Uuid,
+        tx: tokio::sync::mpsc::Sender<String>,
+    ) -> Option<tokio::task::JoinHandle<()>> {
+        let docker = self.client.clone()?;
+        let name = Self::container_name(server_id);
+
+        Some(tokio::spawn(async move {
+            let opts = LogsOptions::<String> {
+                follow: true,
+                stdout: true,
+                stderr: true,
+                tail: "200".to_string(),
+                ..Default::default()
+            };
+
+            let mut stream = docker.logs(&name, Some(opts));
+            while let Some(item) = stream.next().await {
+                match item {
+                    Ok(output) => {
+                        let text = output.to_string();
+                        if !text.is_empty() && tx.send(text).await.is_err() {
+                            break;
+                        }
+                    }
+                    Err(_) => break,
+                }
+            }
+        }))
+    }
+
+    /// Fetches a single snapshot of container CPU/RAM/Network/Disk telemetry.
+    pub async fn fetch_stats(&self, server_id: Uuid) -> Result<ServerStats> {
+        let docker = self.require_client()?;
+        let name = Self::container_name(server_id);
+
+        let (state, _) = self
+            .inspect_state(server_id)
+            .await
+            .unwrap_or((ServerState::Offline, None));
+
+        let disk_bytes = dir_size_bytes(&self.data_dir.join(server_id.to_string()));
+
+        if state != ServerState::Running {
+            return Ok(ServerStats {
+                cpu_percent: 0.0,
+                memory_bytes: 0,
+                memory_limit_bytes: 0,
+                network_rx_bytes: 0,
+                network_tx_bytes: 0,
+                disk_bytes,
+                uptime_secs: 0,
+                state,
+            });
+        }
+
+        let mut stream = docker.stats(
+            &name,
+            Some(StatsOptions {
+                stream: false,
+                one_shot: true,
+            }),
+        );
+
+        let Some(Ok(stats)) = stream.next().await else {
+            return Err(anyhow!("failed to read container stats"));
+        };
+
+        let cpu_delta = stats
+            .cpu_stats
+            .cpu_usage
+            .total_usage
+            .saturating_sub(stats.precpu_stats.cpu_usage.total_usage) as f64;
+        let system_delta = stats
+            .cpu_stats
+            .system_cpu_usage
+            .unwrap_or(0)
+            .saturating_sub(stats.precpu_stats.system_cpu_usage.unwrap_or(0))
+            as f64;
+        let online_cpus = stats.cpu_stats.online_cpus.unwrap_or(1) as f64;
+        let cpu_percent = if system_delta > 0.0 && cpu_delta > 0.0 {
+            (cpu_delta / system_delta) * online_cpus * 100.0
+        } else {
+            0.0
+        };
+
+        let memory_bytes = stats.memory_stats.usage.unwrap_or(0);
+        let memory_limit_bytes = stats.memory_stats.limit.unwrap_or(0);
+
+        let (mut rx, mut tx) = (0_u64, 0_u64);
+        if let Some(networks) = stats.networks {
+            for net in networks.values() {
+                rx = rx.saturating_add(net.rx_bytes);
+                tx = tx.saturating_add(net.tx_bytes);
+            }
+        }
+
+        Ok(ServerStats {
+            cpu_percent: (cpu_percent * 100.0).round() / 100.0,
+            memory_bytes,
+            memory_limit_bytes,
+            network_rx_bytes: rx,
+            network_tx_bytes: tx,
+            disk_bytes,
+            uptime_secs: 0,
+            state,
+        })
+    }
+}
+
+fn dir_size_bytes(path: &Path) -> u64 {
+    let Ok(entries) = std::fs::read_dir(path) else {
+        return 0;
+    };
+    let mut total = 0_u64;
+    for entry in entries.flatten() {
+        let p = entry.path();
+        if p.is_dir() {
+            total = total.saturating_add(dir_size_bytes(&p));
+        } else if let Ok(meta) = entry.metadata() {
+            total = total.saturating_add(meta.len());
+        }
+    }
+    total
 }
 
 fn path_to_docker_bind(path: &Path) -> String {

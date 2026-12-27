@@ -1,0 +1,43 @@
+@import "tailwindcss";
+
+@theme {
+  --color-obsidian: #0B0F17;
+  --color-surface: #111827;
+  --color-surface-elevated: #161F30;
+  --color-rust: #F97316;
+  --color-coral: #EF4444;
+  --color-cyan-glow: #06B6D4;
+}
+
+:root {
+  color-scheme: dark;
+}
+
+body {
+  background-color: #0B0F17;
+  background-image:
+    radial-gradient(circle at 12% 10%, rgba(249, 115, 22, 0.08), transparent 36%),
+    radial-gradient(circle at 88% 12%, rgba(6, 182, 212, 0.08), transparent 36%);
+  min-height: 100vh;
+}
+
+.kestrel-card {
+  background: linear-gradient(180deg, rgba(22, 31, 48, 0.85), rgba(17, 24, 39, 0.92));
+  border: 1px solid rgba(148, 163, 184, 0.12);
+  backdrop-filter: blur(12px);
+}
+
+.kestrel-btn-primary {
+  background: linear-gradient(135deg, #F97316, #EF4444);
+  color: #ffffff;
+  font-weight: 600;
+  transition: filter 150ms ease, transform 150ms ease;
+}
+
+.kestrel-btn-primary:hover {
+  filter: brightness(1.08);
+}
+
+.kestrel-btn-primary:active {
+  transform: scale(0.98);
+}

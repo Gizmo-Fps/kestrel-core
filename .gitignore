@@ -7,4 +7,9 @@
 .env
 kestreld.toml
 kestrel-panel.toml
+.kestrel_jwt_secret
 data/
+web/node_modules/
+web/.svelte-kit/
+web/build/
+web/dist/

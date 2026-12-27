@@ -1,3 +1,4 @@
+mod auth;
 mod config;
 mod db;
 mod node_client;
@@ -32,7 +33,11 @@ async fn main() -> Result<()> {
 
     let db = Database::connect(&cfg.database_url).await?;
     let node_client = NodeClient::new()?;
-    let state = Arc::new(PanelState { db, node_client });
+    let state = Arc::new(PanelState {
+        db,
+        node_client,
+        jwt_secret: cfg.jwt_secret,
+    });
 
     let app = routes::build_router(state)
         .layer(CorsLayer::permissive())

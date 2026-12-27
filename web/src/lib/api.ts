@@ -1,0 +1,180 @@
+export interface UserPublic {
+  id: string;
+  username: string;
+  email: string;
+  role: string;
+  totp_enabled: boolean;
+}
+
+export interface Node {
+  id: string;
+  name: string;
+  fqdn: string;
+  scheme: string;
+  daemon_port: number;
+  memory_mb: number;
+  disk_mb: number;
+  status: 'online' | 'offline' | 'degraded';
+  last_seen_at: string | null;
+  created_at: string;
+}
+
+export interface NodeEnrollmentResponse {
+  node: Node;
+  daemon_secret: string;
+  sample_daemon_config: string;
+}
+
+export interface ResourceLimits {
+  memory_mb: number;
+  swap_mb: number;
+  cpu_percent: number;
+  cpu_pinning?: string | null;
+  disk_mb: number;
+  pids_limit: number;
+  io_weight: number;
+  readonly_rootfs: boolean;
+}
+
+export interface Server {
+  id: string;
+  node_id: string;
+  name: string;
+  image: string;
+  startup_command: string[];
+  env: Record<string, string>;
+  limits: ResourceLimits;
+  ports: { host_ip: string; host_port: number; container_port: number; protocol: string }[];
+  state: 'installing' | 'offline' | 'starting' | 'running' | 'stopping' | 'crashed';
+  created_at: string;
+}
+
+export interface ServerStats {
+  cpu_percent: number;
+  memory_bytes: number;
+  memory_limit_bytes: number;
+  network_rx_bytes: number;
+  network_tx_bytes: number;
+  disk_bytes: number;
+  uptime_secs: number;
+  state: Server['state'];
+}
+
+export interface ConsoleTokenResponse {
+  token: string;
+  ws_url: string;
+  expires_in_secs: number;
+}
+
+export interface TotpSetupResponse {
+  secret_base32: string;
+  otpauth_url: string;
+}
+
+const TOKEN_KEY = 'kestrel_token';
+
+export function getStoredToken(): string | null {
+  return localStorage.getItem(TOKEN_KEY);
+}
+
+export function setStoredToken(token: string | null) {
+  if (token) {
+    localStorage.setItem(TOKEN_KEY, token);
+  } else {
+    localStorage.removeItem(TOKEN_KEY);
+  }
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const token = getStoredToken();
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...(init.headers as Record<string, string> | undefined),
+  };
+  if (token) {
+    headers['Authorization'] = `Bearer ${token}`;
+  }
+
+  const res = await fetch(path, { ...init, headers });
+  if (res.status === 204) {
+    return undefined as T;
+  }
+
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.error || `HTTP ${res.status}`);
+  }
+  return data as T;
+}
+
+export const api = {
+  setupStatus: () => request<{ needs_setup: boolean }>('/api/auth/setup-status'),
+  register: (body: { username: string; email: string; password: string }) =>
+    request<{ token: string; user: UserPublic }>('/api/auth/register', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  login: (body: { username: string; password: string; totp_code?: string }) =>
+    request<{ token: string; user: UserPublic }>('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  me: () => request<UserPublic>('/api/auth/me'),
+  setup2fa: () => request<TotpSetupResponse>('/api/auth/2fa/setup', { method: 'POST' }),
+  enable2fa: (code: string) =>
+    request<{ totp_enabled: boolean }>('/api/auth/2fa/enable', {
+      method: 'POST',
+      body: JSON.stringify({ code }),
+    }),
+  disable2fa: (code: string) =>
+    request<{ totp_enabled: boolean }>('/api/auth/2fa/disable', {
+      method: 'POST',
+      body: JSON.stringify({ code }),
+    }),
+
+  listNodes: () => request<Node[]>('/api/nodes'),
+  createNode: (body: {
+    name: string;
+    fqdn: string;
+    scheme: string;
+    daemon_port: number;
+    memory_mb: number;
+    disk_mb: number;
+  }) =>
+    request<NodeEnrollmentResponse>('/api/nodes', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  checkNodeSystem: (id: string) => request<unknown>(`/api/nodes/${id}/system`),
+  deleteNode: (id: string) => request<void>(`/api/nodes/${id}`, { method: 'DELETE' }),
+
+  listServers: () => request<Server[]>('/api/servers'),
+  createServer: (body: {
+    node_id: string;
+    name: string;
+    image: string;
+    startup_command: string[];
+    env: Record<string, string>;
+    limits: ResourceLimits;
+    ports: { host_ip: string; host_port: number; container_port: number; protocol: string }[];
+  }) =>
+    request<Server>('/api/servers', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  powerServer: (id: string, action: 'start' | 'stop' | 'restart' | 'kill') =>
+    request<{ server_id: string; state: Server['state'] }>(`/api/servers/${id}/power`, {
+      method: 'POST',
+      body: JSON.stringify({ action }),
+    }),
+  deleteServer: (id: string) => request<void>(`/api/servers/${id}`, { method: 'DELETE' }),
+  consoleToken: (id: string) =>
+    request<ConsoleTokenResponse>(`/api/servers/${id}/console-token`, { method: 'POST' }),
+};
+
+export function formatBytes(bytes: number): string {
+  if (!bytes || bytes <= 0) return '0 B';
+  const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];
+  const i = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
+  return `${(bytes / Math.pow(1024, i)).toFixed(i === 0 ? 0 : 1)} ${units[i]}`;
+}

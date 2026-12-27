@@ -34,6 +34,8 @@ hex = "0.4"
 subtle = "2.6"
 jsonwebtoken = "9"
 rand = "0.8"
+argon2 = "0.5"
+totp-rs = { version = "5", features = ["gen_secret", "otpauth"] }
 
 # IDs, Time, Errors & Logging
 uuid = { version = "1", features = ["v4", "serde"] }

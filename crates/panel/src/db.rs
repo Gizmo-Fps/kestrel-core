@@ -2,6 +2,7 @@ use anyhow::Result;
 use chrono::{DateTime, Utc};
 use kestrel_shared::{
     node::{Node, NodeStatus},
+    protocol::UserPublic,
     server::{PortMapping, ResourceLimits, Server, ServerState},
 };
 use sqlx::{sqlite::SqlitePoolOptions, Row, SqlitePool};
@@ -19,6 +20,29 @@ pub struct NodeRecord {
     pub secret: String,
 }
 
+#[derive(Debug, Clone)]
+pub struct UserRecord {
+    pub id: Uuid,
+    pub username: String,
+    pub email: String,
+    pub password_hash: String,
+    pub role: String,
+    pub totp_secret: Option<String>,
+    pub totp_enabled: bool,
+}
+
+impl UserRecord {
+    pub fn to_public(&self) -> UserPublic {
+        UserPublic {
+            id: self.id,
+            username: self.username.clone(),
+            email: self.email.clone(),
+            role: self.role.clone(),
+            totp_enabled: self.totp_enabled,
+        }
+    }
+}
+
 impl Database {
     pub async fn connect(database_url: &str) -> Result<Self> {
         let pool = SqlitePoolOptions::new()
@@ -26,7 +50,6 @@ impl Database {
             .connect(database_url)
             .await?;
 
-        // Enable WAL mode for high concurrency and enforce foreign keys
         sqlx::query("PRAGMA journal_mode = WAL;")
             .execute(&pool)
             .await?;
@@ -40,6 +63,23 @@ impl Database {
     }
 
     async fn migrate(&self) -> Result<()> {
+        sqlx::query(
+            r#"
+            CREATE TABLE IF NOT EXISTS users (
+                id TEXT PRIMARY KEY NOT NULL,
+                username TEXT UNIQUE NOT NULL,
+                email TEXT UNIQUE NOT NULL,
+                password_hash TEXT NOT NULL,
+                role TEXT NOT NULL DEFAULT 'user',
+                totp_secret TEXT,
+                totp_enabled INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL
+            );
+            "#,
+        )
+        .execute(&self.pool)
+        .await?;
+
         sqlx::query(
             r#"
             CREATE TABLE IF NOT EXISTS nodes (
@@ -82,6 +122,82 @@ impl Database {
 
         Ok(())
     }
+
+    // ---- Users ----
+
+    pub async fn count_users(&self) -> Result<i64> {
+        let row = sqlx::query("SELECT COUNT(*) as cnt FROM users")
+            .fetch_one(&self.pool)
+            .await?;
+        Ok(row.try_get("cnt")?)
+    }
+
+    pub async fn insert_user(
+        &self,
+        id: Uuid,
+        username: &str,
+        email: &str,
+        password_hash: &str,
+        role: &str,
+    ) -> Result<()> {
+        sqlx::query(
+            r#"
+            INSERT INTO users (id, username, email, password_hash, role, totp_enabled, created_at)
+            VALUES (?1, ?2, ?3, ?4, ?5, 0, ?6)
+            "#,
+        )
+        .bind(id.to_string())
+        .bind(username)
+        .bind(email)
+        .bind(password_hash)
+        .bind(role)
+        .bind(Utc::now().to_rfc3339())
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    pub async fn get_user_by_username(&self, username: &str) -> Result<Option<UserRecord>> {
+        let row = sqlx::query(
+            "SELECT id, username, email, password_hash, role, totp_secret, totp_enabled FROM users WHERE username = ?1",
+        )
+        .bind(username)
+        .fetch_optional(&self.pool)
+        .await?;
+
+        row.map(row_to_user).transpose()
+    }
+
+    pub async fn get_user_by_id(&self, id: Uuid) -> Result<Option<UserRecord>> {
+        let row = sqlx::query(
+            "SELECT id, username, email, password_hash, role, totp_secret, totp_enabled FROM users WHERE id = ?1",
+        )
+        .bind(id.to_string())
+        .fetch_optional(&self.pool)
+        .await?;
+
+        row.map(row_to_user).transpose()
+    }
+
+    pub async fn set_totp_secret(&self, user_id: Uuid, secret: &str) -> Result<()> {
+        sqlx::query("UPDATE users SET totp_secret = ?1 WHERE id = ?2")
+            .bind(secret)
+            .bind(user_id.to_string())
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
+    pub async fn set_totp_enabled(&self, user_id: Uuid, enabled: bool) -> Result<()> {
+        sqlx::query("UPDATE users SET totp_enabled = ?1 WHERE id = ?2")
+            .bind(if enabled { 1_i64 } else { 0_i64 })
+            .bind(user_id.to_string())
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
+    // ---- Nodes ----
 
     pub async fn insert_node(&self, node: &Node, secret: &str) -> Result<()> {
         sqlx::query(
@@ -153,6 +269,8 @@ impl Database {
         Ok(res.rows_affected())
     }
 
+    // ---- Servers ----
+
     pub async fn insert_server(&self, server: &Server) -> Result<()> {
         sqlx::query(
             r#"
@@ -212,6 +330,20 @@ impl Database {
             .await?;
         Ok(res.rows_affected())
     }
+}
+
+fn row_to_user(r: sqlx::sqlite::SqliteRow) -> Result<UserRecord> {
+    let id: String = r.try_get("id")?;
+    let enabled: i64 = r.try_get("totp_enabled")?;
+    Ok(UserRecord {
+        id: Uuid::parse_str(&id)?,
+        username: r.try_get("username")?,
+        email: r.try_get("email")?,
+        password_hash: r.try_get("password_hash")?,
+        role: r.try_get("role")?,
+        totp_secret: r.try_get("totp_secret")?,
+        totp_enabled: enabled != 0,
+    })
 }
 
 fn row_to_node(r: sqlx::sqlite::SqliteRow) -> Result<Node> {

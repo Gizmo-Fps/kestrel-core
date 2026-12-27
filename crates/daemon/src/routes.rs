@@ -18,7 +18,7 @@ use std::sync::Arc;
 use sysinfo::System;
 use uuid::Uuid;
 
-use crate::{auth::require_panel_hmac, state::DaemonState};
+use crate::{auth::require_panel_hmac, state::DaemonState, ws::server_ws_handler};
 
 pub fn build_router(state: Arc<DaemonState>) -> Router {
     let protected = Router::new()
@@ -34,6 +34,7 @@ pub fn build_router(state: Arc<DaemonState>) -> Router {
 
     Router::new()
         .route("/health", get(health))
+        .route("/api/servers/{id}/ws", get(server_ws_handler))
         .merge(protected)
         .with_state(state)
 }

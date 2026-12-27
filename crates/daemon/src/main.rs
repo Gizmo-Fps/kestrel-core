@@ -3,6 +3,7 @@ mod config;
 mod docker;
 mod routes;
 mod state;
+mod ws;
 
 use anyhow::Result;
 use std::sync::Arc;
