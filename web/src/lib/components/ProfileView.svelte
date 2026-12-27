@@ -97,7 +97,7 @@
           class="h-16 w-16 rounded-2xl border-2 border-[#F97316]/60 object-cover shadow-lg shadow-[#F97316]/25"
         />
       {:else}
-        <div class="flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-[#F97316] to-[#EF4444] text-xl font-black uppercase text-white shadow-lg shadow-[#F97316]/30">
+        <div class="flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-[#F97316] to-[#EA580C] text-xl font-black uppercase text-white shadow-lg shadow-[#F97316]/30">
           {user.username.slice(0, 2)}
         </div>
       {/if}

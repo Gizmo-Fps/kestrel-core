@@ -147,8 +147,8 @@
         </div>
       </div>
 
-      <div class="kestrel-card-coral rounded-2xl p-5">
-        <div class="text-xs font-bold uppercase tracking-wider text-[#EF4444]">Modèles / Eggs</div>
+      <div class="kestrel-card-dual rounded-2xl p-5">
+        <div class="text-xs font-bold uppercase tracking-wider text-[#FB923C]">Modèles / Eggs</div>
         <div class="mt-2 flex items-baseline gap-2">
           <span class="text-3xl font-black text-white">{overview.eggs_total}</span>
           <span class="text-xs font-medium text-slate-400">prêts au déploiement</span>
@@ -190,7 +190,7 @@
         </div>
         <div class="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-slate-900">
           <div
-            class="h-full rounded-full bg-gradient-to-r from-[#F97316] to-[#EF4444] transition-all"
+            class="h-full rounded-full bg-gradient-to-r from-[#F97316] to-[#FB923C] transition-all"
             style="width: {diskPercent}%"
           ></div>
         </div>
@@ -226,7 +226,7 @@
               <div
                 class="flex h-10 w-10 items-center justify-center rounded-xl font-bold uppercase text-white {u.role ===
                 'admin'
-                  ? 'bg-gradient-to-br from-[#F97316] to-[#EF4444]'
+                  ? 'bg-gradient-to-br from-[#F97316] to-[#EA580C]'
                   : 'bg-gradient-to-br from-[#06B6D4] to-[#0891B2]'}"
               >
                 {u.username.slice(0, 2)}

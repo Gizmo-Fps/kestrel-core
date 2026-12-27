@@ -166,7 +166,7 @@
         </div>
         <div>
           <div class="text-base font-extrabold tracking-wide text-white">
-            KESTREL <span class="bg-gradient-to-r from-[#F97316] to-[#EF4444] bg-clip-text text-transparent">CORE</span>
+            KESTREL <span class="bg-gradient-to-r from-[#F97316] to-[#FB923C] bg-clip-text text-transparent">CORE</span>
           </div>
           <div class="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#06B6D4]">
             {adminMode ? 'Admin Control' : 'Multi-Node Engine'}
@@ -199,7 +199,7 @@
             }}
             class="flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-semibold transition {tab ===
             'admin'
-              ? 'bg-gradient-to-r from-[#F97316]/25 to-[#EF4444]/10 text-white border border-[#F97316]/50 shadow-[0_0_20px_-6px_rgba(249,115,22,0.55)]'
+              ? 'bg-gradient-to-r from-[#F97316]/25 to-[#F97316]/5 text-white border border-[#F97316]/50 shadow-[0_0_20px_-6px_rgba(249,115,22,0.55)]'
               : 'text-slate-300 hover:bg-slate-800/60 hover:text-white'}"
           >
             <span class="flex items-center gap-2.5">
@@ -234,14 +234,14 @@
             }}
             class="flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-semibold transition {tab ===
             'eggs'
-              ? 'bg-gradient-to-r from-[#EF4444]/25 to-[#F97316]/10 text-white border border-[#EF4444]/50'
+              ? 'bg-gradient-to-r from-[#F97316]/20 to-[#06B6D4]/15 text-white border border-[#F97316]/45'
               : 'text-slate-300 hover:bg-slate-800/60 hover:text-white'}"
           >
             <span class="flex items-center gap-2.5">
-              <span class="h-2 w-2 rounded-full bg-[#EF4444]"></span>
+              <span class="h-2 w-2 rounded-full bg-[#FB923C]"></span>
               Modèles / Eggs
             </span>
-            <span class="rounded-md bg-[#EF4444]/20 px-2 py-0.5 font-mono text-xs text-[#EF4444]">
+            <span class="rounded-md bg-[#F97316]/20 px-2 py-0.5 font-mono text-xs text-[#FB923C]">
               {eggs.length}
             </span>
           </button>
@@ -257,7 +257,7 @@
             }}
             class="flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-semibold transition {tab ===
             'servers'
-              ? 'bg-gradient-to-r from-[#F97316]/25 to-[#EF4444]/10 text-white border border-[#F97316]/45 shadow-[0_0_20px_-6px_rgba(249,115,22,0.5)]'
+              ? 'bg-gradient-to-r from-[#F97316]/25 to-[#F97316]/5 text-white border border-[#F97316]/45 shadow-[0_0_20px_-6px_rgba(249,115,22,0.5)]'
               : 'text-slate-400 hover:bg-slate-800/60 hover:text-white'}"
           >
             <span class="flex items-center gap-2.5">
@@ -316,7 +316,7 @@
                 class="h-9 w-9 rounded-lg border border-[#F97316]/40 object-cover"
               />
             {:else}
-              <div class="flex h-9 w-9 items-center justify-center rounded-lg bg-gradient-to-br from-[#F97316] to-[#EF4444] text-xs font-extrabold uppercase text-white">
+              <div class="flex h-9 w-9 items-center justify-center rounded-lg bg-gradient-to-br from-[#F97316] to-[#EA580C] text-xs font-extrabold uppercase text-white">
                 {user.username.slice(0, 2)}
               </div>
             {/if}
@@ -395,8 +395,8 @@
                 <span class="text-xs text-slate-400">/ {nodes.length} machines VPS</span>
               </div>
             </div>
-            <div class="kestrel-card-coral rounded-2xl p-4">
-              <div class="text-[11px] font-bold uppercase tracking-wider text-[#EF4444]">Modèles / Eggs prêts</div>
+            <div class="kestrel-card-dual rounded-2xl p-4">
+              <div class="text-[11px] font-bold uppercase tracking-wider text-[#FB923C]">Modèles / Eggs prêts</div>
               <div class="mt-1.5 flex items-baseline gap-2">
                 <span class="text-2xl font-black text-white">{eggs.length}</span>
                 <span class="text-xs text-slate-400">templates disponibles</span>
