@@ -32,20 +32,24 @@ Pensé aussi bien pour un **usage personnel** que pour les **communautés**, Kes
 - **Architecture Multi-Nœuds** : connectez plusieurs machines (VPS, serveurs dédiés, machines locales) à un seul panneau centralisé grâce à son agent dédié (*Kestrel Daemon*).
 - **Temps réel sans latence** : console en direct ultra-fluide et suivi instantané de l'utilisation CPU, mémoire, disque et réseau.
 - **Sécurité par conception** : isolation stricte de chaque serveur, communications chiffrées entre le panneau et les nœuds, et contrôle d'accès fin.
-- **Pensé pour la communauté** : compatibilité prévue avec les modèles de serveurs communautaires pour déployer rapidement vos jeux et services favoris.
+- **Pensé pour la communauté** : compatibilité intégrée avec les modèles de serveurs communautaires (Eggs) et installation de mods/plugins en un clic.
+- **Expérience unique** : palette de commandes `Ctrl + K`, carte interactive du cluster (**Kestrel Mesh**), diagnostic automatique de crashs (**Kestrel Doctor**) et vitrine publique (`/status`).
 
 ---
 
-## Fonctionnalités visées
+## Fonctionnalités principales
 
-- Gestion centralisée de plusieurs nœuds et serveurs
-- Contrôle complet de l'état des serveurs (démarrer, arrêter, redémarrer, forcer l'arrêt)
-- Console interactive en temps réel et statistiques en direct
-- Gestionnaire de fichiers web intégré + accès SFTP
-- Système de sauvegardes et restauration rapide
-- Tâches planifiées automatiques
-- Gestion des sous-utilisateurs et des permissions
-- Gestion des allocations réseau (IP et ports)
+- Gestion centralisée multi-nœuds (VPS, serveurs dédiés, machines locales)
+- Contrôle complet des serveurs (démarrer, arrêter, redémarrer, forcer l'arrêt) et migration entre nœuds
+- Console interactive en temps réel et graphiques de performances en direct
+- **Kestrel Mesh** : carte topologique interactive de votre infrastructure
+- **Kestrel Doctor** : détection intelligente des crashs avec correction en un clic
+- **Kestrel Command (`Ctrl + K`)** : navigation et actions instantanées au clavier
+- Gestionnaire de fichiers complet (éditeur visuel `.properties`/`.env`, upload/download, archives, SFTP)
+- Installation de **Mods & Plugins** (Modrinth) et **Catalogue d'Eggs** en un clic
+- Sauvegardes locales & Cloud S3, restauration rapide et tâches planifiées
+- Profils personnalisés (logo/avatar, 2FA, clés API), sous-utilisateurs, **Guest Links** temporaires et espace Administration dédié
+- Alertes **Discord / Telegram**, vitrine publique (`/status`), mode **Auto-Sleep** et application mobile (PWA)
 
 ---
 
@@ -93,7 +97,7 @@ Pensé aussi bien pour un **usage personnel** que pour les **communautés**, Kes
 ### Phase 5 — Polissage, Sécurité & Version 1.0
 | Étape | État |
 | :--- | :---: |
-| Optimisations globales, audit de sécurité, rate-limiting et journaux d'audit | 🟢 Terminé |
+| Audit de sécurité complet, protection anti-SSRF, rate-limiting, journaux d'audit et en-têtes de sécurité | 🟢 Terminé |
 | Envoi/téléchargement de fichiers binaires et contrôle d'accès RBAC complet | 🟢 Terminé |
 | Installation rapide simplifiée pour le panneau et les nœuds | 🟢 Terminé |
 | Publication officielle de la **v1.0** | 🟢 Terminé |
@@ -131,5 +135,5 @@ Pensé aussi bien pour un **usage personnel** que pour les **communautés**, Kes
 ---
 
 <p align="center">
-  <em>Projet en cours de construction — suivez l'avancement directement sur ce dépôt.</em>
+  <em>Kestrel Core — Conçu pour la vitesse, la sécurité et la communauté.</em>
 </p>
