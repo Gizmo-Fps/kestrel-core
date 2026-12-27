@@ -153,6 +153,19 @@ export interface NodeAllocation {
   notes: string;
 }
 
+export interface AdminOverview {
+  users_total: number;
+  nodes_total: number;
+  nodes_online: number;
+  servers_total: number;
+  servers_running: number;
+  eggs_total: number;
+  total_memory_mb: number;
+  allocated_memory_mb: number;
+  total_disk_mb: number;
+  allocated_disk_mb: number;
+}
+
 const TOKEN_KEY = 'kestrel_token';
 
 export function getStoredToken(): string | null {
@@ -369,6 +382,16 @@ export const api = {
     request<void>(`/api/servers/${serverId}/allocations/${allocId}/assign`, { method: 'POST' }),
   unassignAllocation: (serverId: string, allocId: string) =>
     request<void>(`/api/servers/${serverId}/allocations/${allocId}/unassign`, { method: 'POST' }),
+
+  // Global Admin
+  adminOverview: () => request<AdminOverview>('/api/admin/overview'),
+  adminListUsers: () => request<UserPublic[]>('/api/admin/users'),
+  adminUpdateUserRole: (id: string, role: 'admin' | 'user') =>
+    request<void>(`/api/admin/users/${id}/role`, {
+      method: 'PATCH',
+      body: JSON.stringify({ role }),
+    }),
+  adminDeleteUser: (id: string) => request<void>(`/api/admin/users/${id}`, { method: 'DELETE' }),
 };
 
 export function formatBytes(bytes: number): string {

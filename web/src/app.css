@@ -14,30 +14,85 @@
 }
 
 body {
-  background-color: #0B0F17;
+  background-color: #070A11;
   background-image:
-    radial-gradient(circle at 12% 10%, rgba(249, 115, 22, 0.08), transparent 36%),
-    radial-gradient(circle at 88% 12%, rgba(6, 182, 212, 0.08), transparent 36%);
+    radial-gradient(circle at 8% 12%, rgba(249, 115, 22, 0.18), transparent 36%),
+    radial-gradient(circle at 92% 14%, rgba(6, 182, 212, 0.18), transparent 38%),
+    radial-gradient(circle at 50% 92%, rgba(239, 68, 68, 0.10), transparent 42%),
+    linear-gradient(rgba(148, 163, 184, 0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(148, 163, 184, 0.04) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 100% 100%, 38px 38px, 38px 38px;
   min-height: 100vh;
 }
 
 .kestrel-card {
-  background: linear-gradient(180deg, rgba(22, 31, 48, 0.85), rgba(17, 24, 39, 0.92));
-  border: 1px solid rgba(148, 163, 184, 0.12);
-  backdrop-filter: blur(12px);
+  background: linear-gradient(160deg, rgba(22, 32, 51, 0.88), rgba(12, 18, 30, 0.94));
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  box-shadow: 0 10px 30px -12px rgba(0, 0, 0, 0.65);
+  backdrop-filter: blur(14px);
+}
+
+.kestrel-card-orange {
+  background: linear-gradient(145deg, rgba(249, 115, 22, 0.16), rgba(15, 21, 34, 0.94) 55%);
+  border: 1px solid rgba(249, 115, 22, 0.32);
+  box-shadow: 0 10px 32px -12px rgba(249, 115, 22, 0.25);
+}
+
+.kestrel-card-cyan {
+  background: linear-gradient(145deg, rgba(6, 182, 212, 0.16), rgba(15, 21, 34, 0.94) 55%);
+  border: 1px solid rgba(6, 182, 212, 0.32);
+  box-shadow: 0 10px 32px -12px rgba(6, 182, 212, 0.25);
+}
+
+.kestrel-card-emerald {
+  background: linear-gradient(145deg, rgba(16, 185, 129, 0.16), rgba(15, 21, 34, 0.94) 55%);
+  border: 1px solid rgba(16, 185, 129, 0.30);
+  box-shadow: 0 10px 32px -12px rgba(16, 185, 129, 0.22);
+}
+
+.kestrel-card-violet {
+  background: linear-gradient(145deg, rgba(139, 92, 246, 0.16), rgba(15, 21, 34, 0.94) 55%);
+  border: 1px solid rgba(139, 92, 246, 0.30);
+  box-shadow: 0 10px 32px -12px rgba(139, 92, 246, 0.22);
+}
+
+.kestrel-hero {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(120deg, rgba(249, 115, 22, 0.18) 0%, rgba(15, 23, 42, 0.92) 48%, rgba(6, 182, 212, 0.18) 100%);
+  border: 1px solid rgba(249, 115, 22, 0.28);
+  box-shadow: 0 20px 50px -20px rgba(249, 115, 22, 0.25), 0 0 40px -20px rgba(6, 182, 212, 0.25);
+}
+
+.kestrel-gradient-bar {
+  background: linear-gradient(90deg, #F97316, #EF4444 45%, #06B6D4);
 }
 
 .kestrel-btn-primary {
   background: linear-gradient(135deg, #F97316, #EF4444);
   color: #ffffff;
   font-weight: 600;
-  transition: filter 150ms ease, transform 150ms ease;
+  box-shadow: 0 6px 20px -6px rgba(249, 115, 22, 0.65);
+  transition: filter 150ms ease, transform 150ms ease, box-shadow 150ms ease;
 }
 
 .kestrel-btn-primary:hover {
-  filter: brightness(1.08);
+  filter: brightness(1.1);
+  box-shadow: 0 8px 24px -4px rgba(249, 115, 22, 0.8);
 }
 
 .kestrel-btn-primary:active {
   transform: scale(0.98);
+}
+
+.kestrel-btn-cyan {
+  background: linear-gradient(135deg, #06B6D4, #0284C7);
+  color: #ffffff;
+  font-weight: 600;
+  box-shadow: 0 6px 20px -6px rgba(6, 182, 212, 0.55);
+  transition: filter 150ms ease, transform 150ms ease;
+}
+
+.kestrel-btn-cyan:hover {
+  filter: brightness(1.1);
 }

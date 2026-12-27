@@ -415,6 +415,37 @@ impl Database {
         Ok(())
     }
 
+    pub async fn list_users(&self) -> Result<Vec<UserPublic>> {
+        let rows = sqlx::query(
+            "SELECT id, username, email, password_hash, role, totp_secret, totp_enabled FROM users ORDER BY created_at DESC",
+        )
+        .fetch_all(&self.pool)
+        .await?;
+
+        Ok(rows
+            .into_iter()
+            .filter_map(|r| row_to_user(r).ok())
+            .map(|u| u.to_public())
+            .collect())
+    }
+
+    pub async fn update_user_role(&self, user_id: Uuid, role: &str) -> Result<u64> {
+        let res = sqlx::query("UPDATE users SET role = ?1 WHERE id = ?2")
+            .bind(role)
+            .bind(user_id.to_string())
+            .execute(&self.pool)
+            .await?;
+        Ok(res.rows_affected())
+    }
+
+    pub async fn delete_user(&self, user_id: Uuid) -> Result<u64> {
+        let res = sqlx::query("DELETE FROM users WHERE id = ?1")
+            .bind(user_id.to_string())
+            .execute(&self.pool)
+            .await?;
+        Ok(res.rows_affected())
+    }
+
     // ---- Nodes ----
 
     pub async fn insert_node(&self, node: &Node, secret: &str) -> Result<()> {

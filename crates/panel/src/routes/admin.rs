@@ -1,22 +1,34 @@
 use axum::{
-    extract::{Path, State},
+    extract::{Extension, Path, State},
     http::StatusCode,
     response::IntoResponse,
-    routing::{delete, get, post},
+    routing::{delete, get, patch, post},
     Json, Router,
 };
 use chrono::Utc;
-use kestrel_shared::admin::{
-    AddSubuserRequest, CreateAllocationsRequest, CreateBackupRequest, CreateScheduleRequest,
-    NodeAllocation, ServerBackup, ServerSchedule, ALL_PERMISSIONS,
+use kestrel_shared::{
+    admin::{
+        AddSubuserRequest, CreateAllocationsRequest, CreateBackupRequest, CreateScheduleRequest,
+        NodeAllocation, ServerBackup, ServerSchedule, ALL_PERMISSIONS,
+    },
+    node::NodeStatus,
+    server::ServerState,
 };
+use serde::Deserialize;
 use std::sync::Arc;
 use uuid::Uuid;
 
-use crate::{routes::api_error, scheduler::execute_schedule, state::PanelState};
+use crate::{
+    auth::AuthenticatedUser, routes::api_error, scheduler::execute_schedule, state::PanelState,
+};
 
 pub fn router() -> Router<Arc<PanelState>> {
     Router::new()
+        // Global Admin Overview & User Management
+        .route("/api/admin/overview", get(admin_overview))
+        .route("/api/admin/users", get(admin_list_users))
+        .route("/api/admin/users/{id}/role", patch(admin_update_user_role))
+        .route("/api/admin/users/{id}", delete(admin_delete_user))
         // Subusers (RBAC)
         .route(
             "/api/servers/{id}/subusers",
@@ -70,6 +82,114 @@ pub fn router() -> Router<Arc<PanelState>> {
             "/api/servers/{id}/allocations/{alloc_id}/unassign",
             post(unassign_server_allocation),
         )
+}
+
+// ---- Global Admin ----
+
+fn require_admin(user: &AuthenticatedUser) -> Result<(), axum::response::Response> {
+    if user.role != "admin" {
+        return Err(api_error(StatusCode::FORBIDDEN, "admin privileges required"));
+    }
+    Ok(())
+}
+
+async fn admin_overview(
+    State(state): State<Arc<PanelState>>,
+    Extension(user): Extension<AuthenticatedUser>,
+) -> impl IntoResponse {
+    if let Err(resp) = require_admin(&user) {
+        return resp;
+    }
+
+    let users = state.db.list_users().await.unwrap_or_default();
+    let nodes = state.db.list_nodes().await.unwrap_or_default();
+    let servers = state.db.list_servers().await.unwrap_or_default();
+    let eggs = state.db.list_eggs().await.unwrap_or_default();
+
+    let nodes_online = nodes
+        .iter()
+        .filter(|n| n.status == NodeStatus::Online)
+        .count();
+    let servers_running = servers
+        .iter()
+        .filter(|s| s.state == ServerState::Running)
+        .count();
+    let total_memory_mb: u64 = nodes.iter().map(|n| n.memory_mb).sum();
+    let allocated_memory_mb: u64 = servers.iter().map(|s| s.limits.memory_mb).sum();
+    let total_disk_mb: u64 = nodes.iter().map(|n| n.disk_mb).sum();
+    let allocated_disk_mb: u64 = servers.iter().map(|s| s.limits.disk_mb).sum();
+
+    (
+        StatusCode::OK,
+        Json(serde_json::json!({
+            "users_total": users.len(),
+            "nodes_total": nodes.len(),
+            "nodes_online": nodes_online,
+            "servers_total": servers.len(),
+            "servers_running": servers_running,
+            "eggs_total": eggs.len(),
+            "total_memory_mb": total_memory_mb,
+            "allocated_memory_mb": allocated_memory_mb,
+            "total_disk_mb": total_disk_mb,
+            "allocated_disk_mb": allocated_disk_mb,
+        })),
+    )
+        .into_response()
+}
+
+async fn admin_list_users(
+    State(state): State<Arc<PanelState>>,
+    Extension(user): Extension<AuthenticatedUser>,
+) -> impl IntoResponse {
+    if let Err(resp) = require_admin(&user) {
+        return resp;
+    }
+    match state.db.list_users().await {
+        Ok(list) => (StatusCode::OK, Json(list)).into_response(),
+        Err(err) => api_error(StatusCode::INTERNAL_SERVER_ERROR, err.to_string()),
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct UpdateRoleRequest {
+    role: String,
+}
+
+async fn admin_update_user_role(
+    State(state): State<Arc<PanelState>>,
+    Extension(user): Extension<AuthenticatedUser>,
+    Path(id): Path<Uuid>,
+    Json(payload): Json<UpdateRoleRequest>,
+) -> impl IntoResponse {
+    if let Err(resp) = require_admin(&user) {
+        return resp;
+    }
+    if payload.role != "admin" && payload.role != "user" {
+        return api_error(StatusCode::BAD_REQUEST, "role must be 'admin' or 'user'");
+    }
+    match state.db.update_user_role(id, &payload.role).await {
+        Ok(0) => api_error(StatusCode::NOT_FOUND, "user not found"),
+        Ok(_) => StatusCode::NO_CONTENT.into_response(),
+        Err(err) => api_error(StatusCode::INTERNAL_SERVER_ERROR, err.to_string()),
+    }
+}
+
+async fn admin_delete_user(
+    State(state): State<Arc<PanelState>>,
+    Extension(user): Extension<AuthenticatedUser>,
+    Path(id): Path<Uuid>,
+) -> impl IntoResponse {
+    if let Err(resp) = require_admin(&user) {
+        return resp;
+    }
+    if id == user.user_id {
+        return api_error(StatusCode::BAD_REQUEST, "cannot delete your own account");
+    }
+    match state.db.delete_user(id).await {
+        Ok(0) => api_error(StatusCode::NOT_FOUND, "user not found"),
+        Ok(_) => StatusCode::NO_CONTENT.into_response(),
+        Err(err) => api_error(StatusCode::INTERNAL_SERVER_ERROR, err.to_string()),
+    }
 }
 
 // ---- Subusers ----
