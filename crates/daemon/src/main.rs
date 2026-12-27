@@ -1,4 +1,5 @@
 mod auth;
+mod backups;
 mod config;
 mod docker;
 mod files;

@@ -1,6 +1,7 @@
 use anyhow::{anyhow, Result};
 use chrono::Utc;
 use kestrel_shared::{
+    admin::{DaemonBackupRequest, DaemonBackupResponse},
     auth::{sign_request, HEADER_NODE_ID, HEADER_SIGNATURE, HEADER_TIMESTAMP},
     files::{
         CompressRequest, DecompressRequest, FileEntry, MkdirRequest, RenameFileRequest,
@@ -237,6 +238,47 @@ impl NodeClient {
         let path = format!("/api/servers/{}/files/decompress", server_id);
         let body = serde_json::to_vec(payload)?;
         self.send_signed(node, secret, Method::POST, &path, body)
+            .await?;
+        Ok(())
+    }
+
+    pub async fn create_backup(
+        &self,
+        node: &Node,
+        secret: &str,
+        server_id: Uuid,
+        backup_id: Uuid,
+    ) -> Result<DaemonBackupResponse> {
+        let path = format!("/api/servers/{}/backups", server_id);
+        let body = serde_json::to_vec(&DaemonBackupRequest { backup_id })?;
+        let resp = self
+            .send_signed(node, secret, Method::POST, &path, body)
+            .await?;
+        Ok(resp.json().await?)
+    }
+
+    pub async fn restore_backup(
+        &self,
+        node: &Node,
+        secret: &str,
+        server_id: Uuid,
+        backup_id: Uuid,
+    ) -> Result<()> {
+        let path = format!("/api/servers/{}/backups/{}/restore", server_id, backup_id);
+        self.send_signed(node, secret, Method::POST, &path, Vec::new())
+            .await?;
+        Ok(())
+    }
+
+    pub async fn delete_backup(
+        &self,
+        node: &Node,
+        secret: &str,
+        server_id: Uuid,
+        backup_id: Uuid,
+    ) -> Result<()> {
+        let path = format!("/api/servers/{}/backups/{}", server_id, backup_id);
+        self.send_signed(node, secret, Method::DELETE, &path, Vec::new())
             .await?;
         Ok(())
     }

@@ -7,6 +7,7 @@ use axum::{
     Json, Router,
 };
 use kestrel_shared::{
+    admin::{DaemonBackupRequest, DaemonBackupResponse},
     files::{
         CompressRequest, DecompressRequest, MkdirRequest, RenameFileRequest, WriteFileRequest,
     },
@@ -22,7 +23,7 @@ use std::sync::Arc;
 use sysinfo::System;
 use uuid::Uuid;
 
-use crate::{auth::require_panel_hmac, files, state::DaemonState, ws::server_ws_handler};
+use crate::{auth::require_panel_hmac, backups, files, state::DaemonState, ws::server_ws_handler};
 
 pub fn build_router(state: Arc<DaemonState>) -> Router {
     let protected = Router::new()
@@ -43,6 +44,15 @@ pub fn build_router(state: Arc<DaemonState>) -> Router {
         .route("/api/servers/{id}/files/rename", post(rename_file))
         .route("/api/servers/{id}/files/compress", post(compress_files))
         .route("/api/servers/{id}/files/decompress", post(decompress_files))
+        .route("/api/servers/{id}/backups", post(create_backup_route))
+        .route(
+            "/api/servers/{id}/backups/{backup_id}/restore",
+            post(restore_backup_route),
+        )
+        .route(
+            "/api/servers/{id}/backups/{backup_id}",
+            delete(delete_backup_route),
+        )
         .layer(middleware::from_fn_with_state(
             state.clone(),
             require_panel_hmac,
@@ -265,5 +275,44 @@ async fn decompress_files(
     ) {
         Ok(()) => StatusCode::NO_CONTENT.into_response(),
         Err(err) => api_error(StatusCode::BAD_REQUEST, err.to_string()),
+    }
+}
+
+async fn create_backup_route(
+    State(state): State<Arc<DaemonState>>,
+    Path(id): Path<Uuid>,
+    Json(payload): Json<DaemonBackupRequest>,
+) -> impl IntoResponse {
+    match backups::create_backup(&state.config.data_dir, id, payload.backup_id) {
+        Ok((size_bytes, sha256)) => (
+            StatusCode::CREATED,
+            Json(DaemonBackupResponse {
+                backup_id: payload.backup_id,
+                size_bytes,
+                sha256,
+            }),
+        )
+            .into_response(),
+        Err(err) => api_error(StatusCode::INTERNAL_SERVER_ERROR, err.to_string()),
+    }
+}
+
+async fn restore_backup_route(
+    State(state): State<Arc<DaemonState>>,
+    Path((id, backup_id)): Path<(Uuid, Uuid)>,
+) -> impl IntoResponse {
+    match backups::restore_backup(&state.config.data_dir, id, backup_id) {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(err) => api_error(StatusCode::INTERNAL_SERVER_ERROR, err.to_string()),
+    }
+}
+
+async fn delete_backup_route(
+    State(state): State<Arc<DaemonState>>,
+    Path((id, backup_id)): Path<(Uuid, Uuid)>,
+) -> impl IntoResponse {
+    match backups::delete_backup(&state.config.data_dir, id, backup_id) {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(err) => api_error(StatusCode::INTERNAL_SERVER_ERROR, err.to_string()),
     }
 }

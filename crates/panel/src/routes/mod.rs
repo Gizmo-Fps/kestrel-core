@@ -1,3 +1,4 @@
+pub mod admin;
 pub mod auth;
 pub mod eggs;
 pub mod files;
@@ -18,6 +19,7 @@ pub fn build_router(state: Arc<PanelState>) -> Router {
         .merge(servers::router())
         .merge(eggs::router())
         .merge(files::router())
+        .merge(admin::router())
         .layer(middleware::from_fn_with_state(
             state.clone(),
             require_panel_auth,

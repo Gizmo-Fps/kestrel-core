@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Statut-Phase%203%20Termin%C3%A9e-F97316?style=for-the-badge" alt="Statut" />
+  <img src="https://img.shields.io/badge/Statut-Phase%204%20Termin%C3%A9e-F97316?style=for-the-badge" alt="Statut" />
   <img src="https://img.shields.io/badge/Mode-Multi--N%C5%93uds-06B6D4?style=for-the-badge" alt="Multi-Nœuds" />
   <img src="https://img.shields.io/badge/Usage-Perso%20%26%20Communautaire-0B0F17?style=for-the-badge" alt="Usage" />
 </p>
@@ -85,10 +85,10 @@ Pensé aussi bien pour un **usage personnel** que pour les **communautés**, Kes
 ### Phase 4 — Administration & Communauté
 | Étape | État |
 | :--- | :---: |
-| Gestion des sous-utilisateurs et rôles personnalisés | ⚪ À venir |
-| Sauvegardes automatiques et restauration en un clic | ⚪ À venir |
-| Planificateur de tâches (redémarrages, commandes, sauvegardes) | ⚪ À venir |
-| Gestion complète des allocations réseau (IP & ports) | ⚪ À venir |
+| Gestion des sous-utilisateurs et rôles personnalisés | 🟢 Terminé |
+| Sauvegardes automatiques et restauration en un clic | 🟢 Terminé |
+| Planificateur de tâches (redémarrages, commandes, sauvegardes) | 🟢 Terminé |
+| Gestion complète des allocations réseau (IP & ports) | 🟢 Terminé |
 
 ### Phase 5 — Polissage & Version 1.0
 | Étape | État |

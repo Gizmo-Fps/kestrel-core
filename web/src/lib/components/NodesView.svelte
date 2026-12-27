@@ -18,6 +18,28 @@
   let enrollment = $state<NodeEnrollmentResponse | null>(null);
   let feedback = $state('');
 
+  // Quick port range allocation
+  let allocNodeId = $state<string | null>(null);
+  let allocIp = $state('0.0.0.0');
+  let allocStart = $state(25565);
+  let allocEnd = $state(25575);
+
+  async function addPortRange(e: Event, nodeId: string) {
+    e.preventDefault();
+    feedback = '';
+    try {
+      await api.createNodeAllocations(nodeId, {
+        ip: allocIp,
+        start_port: Number(allocStart),
+        end_port: Number(allocEnd),
+      });
+      allocNodeId = null;
+      feedback = `Plage de ports ${allocIp}:${allocStart}-${allocEnd} ajoutée au nœud.`;
+    } catch (err) {
+      feedback = err instanceof Error ? err.message : String(err);
+    }
+  }
+
   async function createNode(e: Event) {
     e.preventDefault();
     feedback = '';
@@ -165,6 +187,12 @@
           <span>RAM: {node.memory_mb} MiB · Disque: {node.disk_mb} MiB</span>
           <div class="flex gap-2">
             <button
+              onclick={() => (allocNodeId = allocNodeId === node.id ? null : node.id)}
+              class="rounded bg-[#F97316]/15 px-2.5 py-1 text-[#F97316] hover:bg-[#F97316]/25"
+            >
+              + Ports
+            </button>
+            <button
               onclick={() => pingNode(node.id)}
               class="rounded bg-[#06B6D4]/15 px-2.5 py-1 text-[#06B6D4] hover:bg-[#06B6D4]/25"
             >
@@ -178,6 +206,18 @@
             </button>
           </div>
         </div>
+
+        {#if allocNodeId === node.id}
+          <form
+            onsubmit={(e) => addPortRange(e, node.id)}
+            class="mt-3 grid grid-cols-4 gap-2 border-t border-slate-800 pt-3"
+          >
+            <input bind:value={allocIp} placeholder="IP" class="rounded bg-[#0B0F17] border border-slate-700 px-2 py-1 text-xs text-white" />
+            <input type="number" bind:value={allocStart} placeholder="Début" class="rounded bg-[#0B0F17] border border-slate-700 px-2 py-1 text-xs text-white" />
+            <input type="number" bind:value={allocEnd} placeholder="Fin" class="rounded bg-[#0B0F17] border border-slate-700 px-2 py-1 text-xs text-white" />
+            <button type="submit" class="kestrel-btn-primary rounded py-1 text-xs">Ajouter</button>
+          </form>
+        {/if}
       </div>
     {:else}
       <div class="kestrel-card col-span-full rounded-xl p-8 text-center text-sm text-slate-400">

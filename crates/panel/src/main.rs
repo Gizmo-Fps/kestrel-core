@@ -3,6 +3,7 @@ mod config;
 mod db;
 mod node_client;
 mod routes;
+mod scheduler;
 mod state;
 
 use anyhow::Result;
@@ -38,6 +39,8 @@ async fn main() -> Result<()> {
         node_client,
         jwt_secret: cfg.jwt_secret,
     });
+
+    scheduler::spawn_scheduler(state.clone());
 
     let app = routes::build_router(state)
         .layer(CorsLayer::permissive())

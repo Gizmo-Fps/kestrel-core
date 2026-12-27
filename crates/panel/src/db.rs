@@ -1,6 +1,7 @@
 use anyhow::Result;
 use chrono::{DateTime, Utc};
 use kestrel_shared::{
+    admin::{NodeAllocation, ScheduleAction, ServerBackup, ServerSchedule, ServerSubuser},
     egg::{EggTemplate, EggVariable},
     node::{Node, NodeStatus},
     protocol::UserPublic,
@@ -133,6 +134,76 @@ impl Database {
                 stop_command TEXT NOT NULL,
                 variables_json TEXT NOT NULL,
                 created_at TEXT NOT NULL
+            );
+            "#,
+        )
+        .execute(&self.pool)
+        .await?;
+
+        sqlx::query(
+            r#"
+            CREATE TABLE IF NOT EXISTS server_subusers (
+                id TEXT PRIMARY KEY NOT NULL,
+                server_id TEXT NOT NULL,
+                user_id TEXT NOT NULL,
+                permissions_json TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                UNIQUE(server_id, user_id),
+                FOREIGN KEY (server_id) REFERENCES servers(id) ON DELETE CASCADE,
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+            );
+            "#,
+        )
+        .execute(&self.pool)
+        .await?;
+
+        sqlx::query(
+            r#"
+            CREATE TABLE IF NOT EXISTS server_backups (
+                id TEXT PRIMARY KEY NOT NULL,
+                server_id TEXT NOT NULL,
+                name TEXT NOT NULL,
+                size_bytes INTEGER NOT NULL,
+                sha256 TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                FOREIGN KEY (server_id) REFERENCES servers(id) ON DELETE CASCADE
+            );
+            "#,
+        )
+        .execute(&self.pool)
+        .await?;
+
+        sqlx::query(
+            r#"
+            CREATE TABLE IF NOT EXISTS server_schedules (
+                id TEXT PRIMARY KEY NOT NULL,
+                server_id TEXT NOT NULL,
+                name TEXT NOT NULL,
+                interval_minutes INTEGER NOT NULL,
+                action_json TEXT NOT NULL,
+                enabled INTEGER NOT NULL DEFAULT 1,
+                last_run_at TEXT,
+                created_at TEXT NOT NULL,
+                FOREIGN KEY (server_id) REFERENCES servers(id) ON DELETE CASCADE
+            );
+            "#,
+        )
+        .execute(&self.pool)
+        .await?;
+
+        sqlx::query(
+            r#"
+            CREATE TABLE IF NOT EXISTS node_allocations (
+                id TEXT PRIMARY KEY NOT NULL,
+                node_id TEXT NOT NULL,
+                server_id TEXT,
+                ip TEXT NOT NULL,
+                port INTEGER NOT NULL,
+                is_primary INTEGER NOT NULL DEFAULT 0,
+                notes TEXT NOT NULL DEFAULT '',
+                UNIQUE(node_id, ip, port),
+                FOREIGN KEY (node_id) REFERENCES nodes(id) ON DELETE CASCADE,
+                FOREIGN KEY (server_id) REFERENCES servers(id) ON DELETE SET NULL
             );
             "#,
         )
@@ -477,6 +548,315 @@ impl Database {
             .await?;
         Ok(res.rows_affected())
     }
+
+    // ---- Subusers (RBAC) ----
+
+    pub async fn list_subusers(&self, server_id: Uuid) -> Result<Vec<ServerSubuser>> {
+        let rows = sqlx::query(
+            r#"
+            SELECT s.id, s.server_id, s.user_id, u.username, u.email, s.permissions_json, s.created_at
+            FROM server_subusers s
+            INNER JOIN users u ON u.id = s.user_id
+            WHERE s.server_id = ?1
+            ORDER BY s.created_at DESC
+            "#,
+        )
+        .bind(server_id.to_string())
+        .fetch_all(&self.pool)
+        .await?;
+
+        rows.into_iter().map(row_to_subuser).collect()
+    }
+
+    pub async fn insert_subuser(
+        &self,
+        id: Uuid,
+        server_id: Uuid,
+        user_id: Uuid,
+        permissions: &[String],
+    ) -> Result<()> {
+        sqlx::query(
+            r#"
+            INSERT INTO server_subusers (id, server_id, user_id, permissions_json, created_at)
+            VALUES (?1, ?2, ?3, ?4, ?5)
+            "#,
+        )
+        .bind(id.to_string())
+        .bind(server_id.to_string())
+        .bind(user_id.to_string())
+        .bind(serde_json::to_string(permissions)?)
+        .bind(Utc::now().to_rfc3339())
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    pub async fn delete_subuser(&self, server_id: Uuid, subuser_id: Uuid) -> Result<u64> {
+        let res = sqlx::query("DELETE FROM server_subusers WHERE id = ?1 AND server_id = ?2")
+            .bind(subuser_id.to_string())
+            .bind(server_id.to_string())
+            .execute(&self.pool)
+            .await?;
+        Ok(res.rows_affected())
+    }
+
+    // ---- Backups ----
+
+    pub async fn insert_backup(&self, backup: &ServerBackup) -> Result<()> {
+        sqlx::query(
+            r#"
+            INSERT INTO server_backups (id, server_id, name, size_bytes, sha256, created_at)
+            VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+            "#,
+        )
+        .bind(backup.id.to_string())
+        .bind(backup.server_id.to_string())
+        .bind(&backup.name)
+        .bind(backup.size_bytes as i64)
+        .bind(&backup.sha256)
+        .bind(backup.created_at.to_rfc3339())
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    pub async fn list_backups(&self, server_id: Uuid) -> Result<Vec<ServerBackup>> {
+        let rows = sqlx::query(
+            "SELECT id, server_id, name, size_bytes, sha256, created_at FROM server_backups WHERE server_id = ?1 ORDER BY created_at DESC",
+        )
+        .bind(server_id.to_string())
+        .fetch_all(&self.pool)
+        .await?;
+
+        rows.into_iter().map(row_to_backup).collect()
+    }
+
+    pub async fn delete_backup(&self, server_id: Uuid, backup_id: Uuid) -> Result<u64> {
+        let res = sqlx::query("DELETE FROM server_backups WHERE id = ?1 AND server_id = ?2")
+            .bind(backup_id.to_string())
+            .bind(server_id.to_string())
+            .execute(&self.pool)
+            .await?;
+        Ok(res.rows_affected())
+    }
+
+    // ---- Schedules ----
+
+    pub async fn insert_schedule(&self, sched: &ServerSchedule) -> Result<()> {
+        sqlx::query(
+            r#"
+            INSERT INTO server_schedules (id, server_id, name, interval_minutes, action_json, enabled, last_run_at, created_at)
+            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+            "#,
+        )
+        .bind(sched.id.to_string())
+        .bind(sched.server_id.to_string())
+        .bind(&sched.name)
+        .bind(sched.interval_minutes as i64)
+        .bind(serde_json::to_string(&sched.action)?)
+        .bind(if sched.enabled { 1_i64 } else { 0_i64 })
+        .bind(sched.last_run_at.map(|t| t.to_rfc3339()))
+        .bind(sched.created_at.to_rfc3339())
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    pub async fn list_schedules(&self, server_id: Uuid) -> Result<Vec<ServerSchedule>> {
+        let rows = sqlx::query(
+            "SELECT id, server_id, name, interval_minutes, action_json, enabled, last_run_at, created_at FROM server_schedules WHERE server_id = ?1 ORDER BY created_at DESC",
+        )
+        .bind(server_id.to_string())
+        .fetch_all(&self.pool)
+        .await?;
+
+        rows.into_iter().map(row_to_schedule).collect()
+    }
+
+    pub async fn list_all_enabled_schedules(&self) -> Result<Vec<ServerSchedule>> {
+        let rows = sqlx::query(
+            "SELECT id, server_id, name, interval_minutes, action_json, enabled, last_run_at, created_at FROM server_schedules WHERE enabled = 1",
+        )
+        .fetch_all(&self.pool)
+        .await?;
+
+        rows.into_iter().map(row_to_schedule).collect()
+    }
+
+    pub async fn get_schedule(&self, id: Uuid) -> Result<Option<ServerSchedule>> {
+        let row = sqlx::query(
+            "SELECT id, server_id, name, interval_minutes, action_json, enabled, last_run_at, created_at FROM server_schedules WHERE id = ?1",
+        )
+        .bind(id.to_string())
+        .fetch_optional(&self.pool)
+        .await?;
+
+        row.map(row_to_schedule).transpose()
+    }
+
+    pub async fn touch_schedule_last_run(&self, id: Uuid) -> Result<()> {
+        sqlx::query("UPDATE server_schedules SET last_run_at = ?1 WHERE id = ?2")
+            .bind(Utc::now().to_rfc3339())
+            .bind(id.to_string())
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
+    pub async fn delete_schedule(&self, server_id: Uuid, schedule_id: Uuid) -> Result<u64> {
+        let res = sqlx::query("DELETE FROM server_schedules WHERE id = ?1 AND server_id = ?2")
+            .bind(schedule_id.to_string())
+            .bind(server_id.to_string())
+            .execute(&self.pool)
+            .await?;
+        Ok(res.rows_affected())
+    }
+
+    // ---- Allocations (IP / Ports) ----
+
+    pub async fn insert_allocation(&self, alloc: &NodeAllocation) -> Result<()> {
+        sqlx::query(
+            r#"
+            INSERT OR IGNORE INTO node_allocations (id, node_id, server_id, ip, port, is_primary, notes)
+            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+            "#,
+        )
+        .bind(alloc.id.to_string())
+        .bind(alloc.node_id.to_string())
+        .bind(alloc.server_id.map(|u| u.to_string()))
+        .bind(&alloc.ip)
+        .bind(alloc.port as i64)
+        .bind(if alloc.is_primary { 1_i64 } else { 0_i64 })
+        .bind(&alloc.notes)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    pub async fn list_node_allocations(&self, node_id: Uuid) -> Result<Vec<NodeAllocation>> {
+        let rows = sqlx::query(
+            "SELECT id, node_id, server_id, ip, port, is_primary, notes FROM node_allocations WHERE node_id = ?1 ORDER BY ip, port",
+        )
+        .bind(node_id.to_string())
+        .fetch_all(&self.pool)
+        .await?;
+
+        rows.into_iter().map(row_to_allocation).collect()
+    }
+
+    pub async fn list_server_allocations(&self, server_id: Uuid) -> Result<Vec<NodeAllocation>> {
+        let rows = sqlx::query(
+            "SELECT id, node_id, server_id, ip, port, is_primary, notes FROM node_allocations WHERE server_id = ?1 ORDER BY is_primary DESC, port",
+        )
+        .bind(server_id.to_string())
+        .fetch_all(&self.pool)
+        .await?;
+
+        rows.into_iter().map(row_to_allocation).collect()
+    }
+
+    pub async fn assign_allocation(&self, alloc_id: Uuid, server_id: Uuid) -> Result<u64> {
+        let existing = self.list_server_allocations(server_id).await?;
+        let is_primary = if existing.is_empty() { 1_i64 } else { 0_i64 };
+        let res = sqlx::query(
+            "UPDATE node_allocations SET server_id = ?1, is_primary = ?2 WHERE id = ?3 AND server_id IS NULL",
+        )
+        .bind(server_id.to_string())
+        .bind(is_primary)
+        .bind(alloc_id.to_string())
+        .execute(&self.pool)
+        .await?;
+        Ok(res.rows_affected())
+    }
+
+    pub async fn unassign_allocation(&self, alloc_id: Uuid, server_id: Uuid) -> Result<u64> {
+        let res = sqlx::query(
+            "UPDATE node_allocations SET server_id = NULL, is_primary = 0 WHERE id = ?1 AND server_id = ?2",
+        )
+        .bind(alloc_id.to_string())
+        .bind(server_id.to_string())
+        .execute(&self.pool)
+        .await?;
+        Ok(res.rows_affected())
+    }
+
+    pub async fn delete_allocation(&self, node_id: Uuid, alloc_id: Uuid) -> Result<u64> {
+        let res = sqlx::query("DELETE FROM node_allocations WHERE id = ?1 AND node_id = ?2")
+            .bind(alloc_id.to_string())
+            .bind(node_id.to_string())
+            .execute(&self.pool)
+            .await?;
+        Ok(res.rows_affected())
+    }
+}
+
+fn row_to_subuser(r: sqlx::sqlite::SqliteRow) -> Result<ServerSubuser> {
+    let id: String = r.try_get("id")?;
+    let server_id: String = r.try_get("server_id")?;
+    let user_id: String = r.try_get("user_id")?;
+    let perms_json: String = r.try_get("permissions_json")?;
+    let created_str: String = r.try_get("created_at")?;
+    Ok(ServerSubuser {
+        id: Uuid::parse_str(&id)?,
+        server_id: Uuid::parse_str(&server_id)?,
+        user_id: Uuid::parse_str(&user_id)?,
+        username: r.try_get("username")?,
+        email: r.try_get("email")?,
+        permissions: serde_json::from_str::<Vec<String>>(&perms_json)?,
+        created_at: DateTime::parse_from_rfc3339(&created_str)?.with_timezone(&Utc),
+    })
+}
+
+fn row_to_backup(r: sqlx::sqlite::SqliteRow) -> Result<ServerBackup> {
+    let id: String = r.try_get("id")?;
+    let server_id: String = r.try_get("server_id")?;
+    let created_str: String = r.try_get("created_at")?;
+    Ok(ServerBackup {
+        id: Uuid::parse_str(&id)?,
+        server_id: Uuid::parse_str(&server_id)?,
+        name: r.try_get("name")?,
+        size_bytes: r.try_get::<i64, _>("size_bytes")? as u64,
+        sha256: r.try_get("sha256")?,
+        created_at: DateTime::parse_from_rfc3339(&created_str)?.with_timezone(&Utc),
+    })
+}
+
+fn row_to_schedule(r: sqlx::sqlite::SqliteRow) -> Result<ServerSchedule> {
+    let id: String = r.try_get("id")?;
+    let server_id: String = r.try_get("server_id")?;
+    let action_json: String = r.try_get("action_json")?;
+    let enabled: i64 = r.try_get("enabled")?;
+    let last_run: Option<String> = r.try_get("last_run_at")?;
+    let created_str: String = r.try_get("created_at")?;
+    Ok(ServerSchedule {
+        id: Uuid::parse_str(&id)?,
+        server_id: Uuid::parse_str(&server_id)?,
+        name: r.try_get("name")?,
+        interval_minutes: r.try_get::<i64, _>("interval_minutes")? as u32,
+        action: serde_json::from_str::<ScheduleAction>(&action_json)?,
+        enabled: enabled != 0,
+        last_run_at: last_run
+            .as_deref()
+            .and_then(|s| DateTime::parse_from_rfc3339(s).ok())
+            .map(|dt| dt.with_timezone(&Utc)),
+        created_at: DateTime::parse_from_rfc3339(&created_str)?.with_timezone(&Utc),
+    })
+}
+
+fn row_to_allocation(r: sqlx::sqlite::SqliteRow) -> Result<NodeAllocation> {
+    let id: String = r.try_get("id")?;
+    let node_id: String = r.try_get("node_id")?;
+    let server_id: Option<String> = r.try_get("server_id")?;
+    let is_primary: i64 = r.try_get("is_primary")?;
+    Ok(NodeAllocation {
+        id: Uuid::parse_str(&id)?,
+        node_id: Uuid::parse_str(&node_id)?,
+        server_id: server_id.as_deref().and_then(|s| Uuid::parse_str(s).ok()),
+        ip: r.try_get("ip")?,
+        port: r.try_get::<i64, _>("port")? as u16,
+        is_primary: is_primary != 0,
+        notes: r.try_get("notes")?,
+    })
 }
 
 fn row_to_egg(r: sqlx::sqlite::SqliteRow) -> Result<EggTemplate> {

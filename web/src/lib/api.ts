@@ -108,6 +108,51 @@ export interface EggTemplate {
   created_at: string;
 }
 
+export interface ServerSubuser {
+  id: string;
+  server_id: string;
+  user_id: string;
+  username: string;
+  email: string;
+  permissions: string[];
+  created_at: string;
+}
+
+export interface ServerBackup {
+  id: string;
+  server_id: string;
+  name: string;
+  size_bytes: number;
+  sha256: string;
+  created_at: string;
+}
+
+export type ScheduleAction =
+  | { kind: 'power'; action: 'start' | 'stop' | 'restart' | 'kill' }
+  | { kind: 'command'; command: string }
+  | { kind: 'backup'; name?: string | null };
+
+export interface ServerSchedule {
+  id: string;
+  server_id: string;
+  name: string;
+  interval_minutes: number;
+  action: ScheduleAction;
+  enabled: boolean;
+  last_run_at: string | null;
+  created_at: string;
+}
+
+export interface NodeAllocation {
+  id: string;
+  node_id: string;
+  server_id: string | null;
+  ip: string;
+  port: number;
+  is_primary: boolean;
+  notes: string;
+}
+
 const TOKEN_KEY = 'kestrel_token';
 
 export function getStoredToken(): string | null {
@@ -266,6 +311,64 @@ export const api = {
       body: JSON.stringify(jsonObj),
     }),
   deleteEgg: (id: string) => request<void>(`/api/eggs/${id}`, { method: 'DELETE' }),
+
+  // Subusers
+  listSubusers: (serverId: string) => request<ServerSubuser[]>(`/api/servers/${serverId}/subusers`),
+  addSubuser: (serverId: string, username: string, permissions: string[]) =>
+    request<ServerSubuser[]>(`/api/servers/${serverId}/subusers`, {
+      method: 'POST',
+      body: JSON.stringify({ username, permissions }),
+    }),
+  deleteSubuser: (serverId: string, subuserId: string) =>
+    request<void>(`/api/servers/${serverId}/subusers/${subuserId}`, { method: 'DELETE' }),
+
+  // Backups
+  listBackups: (serverId: string) => request<ServerBackup[]>(`/api/servers/${serverId}/backups`),
+  createBackup: (serverId: string, name?: string) =>
+    request<ServerBackup>(`/api/servers/${serverId}/backups`, {
+      method: 'POST',
+      body: JSON.stringify({ name: name || null }),
+    }),
+  restoreBackup: (serverId: string, backupId: string) =>
+    request<void>(`/api/servers/${serverId}/backups/${backupId}/restore`, { method: 'POST' }),
+  deleteBackup: (serverId: string, backupId: string) =>
+    request<void>(`/api/servers/${serverId}/backups/${backupId}`, { method: 'DELETE' }),
+
+  // Schedules
+  listSchedules: (serverId: string) =>
+    request<ServerSchedule[]>(`/api/servers/${serverId}/schedules`),
+  createSchedule: (
+    serverId: string,
+    body: { name: string; interval_minutes: number; action: ScheduleAction; enabled: boolean }
+  ) =>
+    request<ServerSchedule>(`/api/servers/${serverId}/schedules`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  runScheduleNow: (serverId: string, scheduleId: string) =>
+    request<void>(`/api/servers/${serverId}/schedules/${scheduleId}/run`, { method: 'POST' }),
+  deleteSchedule: (serverId: string, scheduleId: string) =>
+    request<void>(`/api/servers/${serverId}/schedules/${scheduleId}`, { method: 'DELETE' }),
+
+  // Allocations
+  listNodeAllocations: (nodeId: string) =>
+    request<NodeAllocation[]>(`/api/nodes/${nodeId}/allocations`),
+  createNodeAllocations: (
+    nodeId: string,
+    body: { ip: string; start_port: number; end_port?: number; notes?: string }
+  ) =>
+    request<NodeAllocation[]>(`/api/nodes/${nodeId}/allocations`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  deleteNodeAllocation: (nodeId: string, allocId: string) =>
+    request<void>(`/api/nodes/${nodeId}/allocations/${allocId}`, { method: 'DELETE' }),
+  listServerAllocations: (serverId: string) =>
+    request<NodeAllocation[]>(`/api/servers/${serverId}/allocations`),
+  assignAllocation: (serverId: string, allocId: string) =>
+    request<void>(`/api/servers/${serverId}/allocations/${allocId}/assign`, { method: 'POST' }),
+  unassignAllocation: (serverId: string, allocId: string) =>
+    request<void>(`/api/servers/${serverId}/allocations/${allocId}/unassign`, { method: 'POST' }),
 };
 
 export function formatBytes(bytes: number): string {
