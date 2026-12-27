@@ -4,6 +4,7 @@ export interface UserPublic {
   email: string;
   role: string;
   totp_enabled: boolean;
+  avatar_url?: string | null;
 }
 
 export interface Node {
@@ -215,6 +216,16 @@ export const api = {
       body: JSON.stringify(body),
     }),
   me: () => request<UserPublic>('/api/auth/me'),
+  updateProfile: (body: { username?: string; avatar_url?: string }) =>
+    request<UserPublic>('/api/auth/profile', {
+      method: 'PATCH',
+      body: JSON.stringify(body),
+    }),
+  changePassword: (body: { current_password: string; new_password: string }) =>
+    request<void>('/api/auth/password', {
+      method: 'PATCH',
+      body: JSON.stringify(body),
+    }),
   setup2fa: () => request<TotpSetupResponse>('/api/auth/2fa/setup', { method: 'POST' }),
   enable2fa: (code: string) =>
     request<{ totp_enabled: boolean }>('/api/auth/2fa/enable', {
@@ -390,6 +401,11 @@ export const api = {
     request<void>(`/api/admin/users/${id}/role`, {
       method: 'PATCH',
       body: JSON.stringify({ role }),
+    }),
+  adminUpdateUserEmail: (id: string, email: string) =>
+    request<void>(`/api/admin/users/${id}/email`, {
+      method: 'PATCH',
+      body: JSON.stringify({ email }),
     }),
   adminDeleteUser: (id: string) => request<void>(`/api/admin/users/${id}`, { method: 'DELETE' }),
 };

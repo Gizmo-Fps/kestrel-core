@@ -12,6 +12,7 @@ use kestrel_shared::{
         NodeAllocation, ServerBackup, ServerSchedule, ALL_PERMISSIONS,
     },
     node::NodeStatus,
+    protocol::AdminUpdateEmailRequest,
     server::ServerState,
 };
 use serde::Deserialize;
@@ -28,6 +29,7 @@ pub fn router() -> Router<Arc<PanelState>> {
         .route("/api/admin/overview", get(admin_overview))
         .route("/api/admin/users", get(admin_list_users))
         .route("/api/admin/users/{id}/role", patch(admin_update_user_role))
+        .route("/api/admin/users/{id}/email", patch(admin_update_user_email))
         .route("/api/admin/users/{id}", delete(admin_delete_user))
         // Subusers (RBAC)
         .route(
@@ -171,6 +173,29 @@ async fn admin_update_user_role(
         Ok(0) => api_error(StatusCode::NOT_FOUND, "user not found"),
         Ok(_) => StatusCode::NO_CONTENT.into_response(),
         Err(err) => api_error(StatusCode::INTERNAL_SERVER_ERROR, err.to_string()),
+    }
+}
+
+async fn admin_update_user_email(
+    State(state): State<Arc<PanelState>>,
+    Extension(user): Extension<AuthenticatedUser>,
+    Path(id): Path<Uuid>,
+    Json(payload): Json<AdminUpdateEmailRequest>,
+) -> impl IntoResponse {
+    if let Err(resp) = require_admin(&user) {
+        return resp;
+    }
+    let email = payload.email.trim();
+    if !email.contains('@') || email.len() < 5 {
+        return api_error(StatusCode::BAD_REQUEST, "valid email address is required");
+    }
+    match state.db.update_user_email(id, email).await {
+        Ok(0) => api_error(StatusCode::NOT_FOUND, "user not found"),
+        Ok(_) => StatusCode::NO_CONTENT.into_response(),
+        Err(err) => api_error(
+            StatusCode::CONFLICT,
+            format!("could not update email: {}", err),
+        ),
     }
 }
 

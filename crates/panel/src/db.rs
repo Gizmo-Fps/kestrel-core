@@ -31,6 +31,7 @@ pub struct UserRecord {
     pub role: String,
     pub totp_secret: Option<String>,
     pub totp_enabled: bool,
+    pub avatar_url: Option<String>,
 }
 
 impl UserRecord {
@@ -41,6 +42,7 @@ impl UserRecord {
             email: self.email.clone(),
             role: self.role.clone(),
             totp_enabled: self.totp_enabled,
+            avatar_url: self.avatar_url.clone(),
         }
     }
 }
@@ -75,12 +77,18 @@ impl Database {
                 role TEXT NOT NULL DEFAULT 'user',
                 totp_secret TEXT,
                 totp_enabled INTEGER NOT NULL DEFAULT 0,
+                avatar_url TEXT,
                 created_at TEXT NOT NULL
             );
             "#,
         )
         .execute(&self.pool)
         .await?;
+
+        // Safe migration for existing databases created before avatar_url existed
+        let _ = sqlx::query("ALTER TABLE users ADD COLUMN avatar_url TEXT;")
+            .execute(&self.pool)
+            .await;
 
         sqlx::query(
             r#"
@@ -377,7 +385,7 @@ impl Database {
 
     pub async fn get_user_by_username(&self, username: &str) -> Result<Option<UserRecord>> {
         let row = sqlx::query(
-            "SELECT id, username, email, password_hash, role, totp_secret, totp_enabled FROM users WHERE username = ?1",
+            "SELECT id, username, email, password_hash, role, totp_secret, totp_enabled, avatar_url FROM users WHERE username = ?1",
         )
         .bind(username)
         .fetch_optional(&self.pool)
@@ -388,13 +396,59 @@ impl Database {
 
     pub async fn get_user_by_id(&self, id: Uuid) -> Result<Option<UserRecord>> {
         let row = sqlx::query(
-            "SELECT id, username, email, password_hash, role, totp_secret, totp_enabled FROM users WHERE id = ?1",
+            "SELECT id, username, email, password_hash, role, totp_secret, totp_enabled, avatar_url FROM users WHERE id = ?1",
         )
         .bind(id.to_string())
         .fetch_optional(&self.pool)
         .await?;
 
         row.map(row_to_user).transpose()
+    }
+
+    pub async fn update_user_profile(
+        &self,
+        user_id: Uuid,
+        username: Option<&str>,
+        avatar_url: Option<&str>,
+    ) -> Result<()> {
+        if let Some(name) = username {
+            sqlx::query("UPDATE users SET username = ?1 WHERE id = ?2")
+                .bind(name)
+                .bind(user_id.to_string())
+                .execute(&self.pool)
+                .await?;
+        }
+        if let Some(avatar) = avatar_url {
+            let val: Option<&str> = if avatar.trim().is_empty() {
+                None
+            } else {
+                Some(avatar)
+            };
+            sqlx::query("UPDATE users SET avatar_url = ?1 WHERE id = ?2")
+                .bind(val)
+                .bind(user_id.to_string())
+                .execute(&self.pool)
+                .await?;
+        }
+        Ok(())
+    }
+
+    pub async fn update_user_password(&self, user_id: Uuid, password_hash: &str) -> Result<()> {
+        sqlx::query("UPDATE users SET password_hash = ?1 WHERE id = ?2")
+            .bind(password_hash)
+            .bind(user_id.to_string())
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
+    pub async fn update_user_email(&self, user_id: Uuid, email: &str) -> Result<u64> {
+        let res = sqlx::query("UPDATE users SET email = ?1 WHERE id = ?2")
+            .bind(email)
+            .bind(user_id.to_string())
+            .execute(&self.pool)
+            .await?;
+        Ok(res.rows_affected())
     }
 
     pub async fn set_totp_secret(&self, user_id: Uuid, secret: &str) -> Result<()> {
@@ -417,7 +471,7 @@ impl Database {
 
     pub async fn list_users(&self) -> Result<Vec<UserPublic>> {
         let rows = sqlx::query(
-            "SELECT id, username, email, password_hash, role, totp_secret, totp_enabled FROM users ORDER BY created_at DESC",
+            "SELECT id, username, email, password_hash, role, totp_secret, totp_enabled, avatar_url FROM users ORDER BY created_at DESC",
         )
         .fetch_all(&self.pool)
         .await?;
@@ -918,6 +972,7 @@ fn row_to_user(r: sqlx::sqlite::SqliteRow) -> Result<UserRecord> {
         role: r.try_get("role")?,
         totp_secret: r.try_get("totp_secret")?,
         totp_enabled: enabled != 0,
+        avatar_url: r.try_get("avatar_url").ok().flatten(),
     })
 }
 

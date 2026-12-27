@@ -14,11 +14,15 @@
   import ConsoleView from './lib/components/ConsoleView.svelte';
   import EggsView from './lib/components/EggsView.svelte';
   import NodesView from './lib/components/NodesView.svelte';
-  import SecurityView from './lib/components/SecurityView.svelte';
+  import ProfileView from './lib/components/ProfileView.svelte';
 
   let user = $state<UserPublic | null>(null);
   let checkingAuth = $state(true);
-  let tab = $state<'servers' | 'nodes' | 'eggs' | 'security' | 'admin'>('servers');
+
+  // Separate User Mode vs Admin Mode (Admin Mode only accessible from bottom-left profile popup)
+  let adminMode = $state(false);
+  let profileMenuOpen = $state(false);
+  let tab = $state<'servers' | 'profile' | 'admin' | 'nodes' | 'eggs'>('servers');
   let selectedServer = $state<Server | null>(null);
 
   let servers = $state<Server[]>([]);
@@ -74,13 +78,38 @@
 
   async function handleAuthenticated(u: UserPublic) {
     user = u;
+    adminMode = false;
+    tab = 'servers';
     await refreshAll();
+  }
+
+  function enterAdminMode() {
+    adminMode = true;
+    tab = 'admin';
+    selectedServer = null;
+    profileMenuOpen = false;
+  }
+
+  function exitAdminMode() {
+    adminMode = false;
+    tab = 'servers';
+    selectedServer = null;
+    profileMenuOpen = false;
+  }
+
+  function openProfile() {
+    adminMode = false;
+    tab = 'profile';
+    selectedServer = null;
+    profileMenuOpen = false;
   }
 
   function logout() {
     setStoredToken(null);
     user = null;
+    adminMode = false;
     selectedServer = null;
+    profileMenuOpen = false;
   }
 
   async function createServer(e: Event) {
@@ -128,7 +157,7 @@
     <aside class="flex w-72 flex-col border-r border-slate-800/90 bg-[#080C15]/95 p-5 backdrop-blur-xl">
       <div class="mb-7 flex items-center gap-3.5 px-1">
         <div class="relative">
-          <div class="absolute -inset-0.5 rounded-2xl bg-gradient-to-br from-[#F97316] to-[#06B6D4] opacity-70 blur-[3px]"></div>
+          <div class="absolute -inset-0.5 rounded-2xl bg-gradient-to-br from-[#F97316] to-[#06B6D4] opacity-75 blur-[3px]"></div>
           <img
             src="/logo.jpg"
             alt="Kestrel Core"
@@ -140,150 +169,166 @@
             KESTREL <span class="bg-gradient-to-r from-[#F97316] to-[#EF4444] bg-clip-text text-transparent">CORE</span>
           </div>
           <div class="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#06B6D4]">
-            Multi-Node Engine
+            {adminMode ? 'Admin Control' : 'Multi-Node Engine'}
           </div>
         </div>
       </div>
 
-      <nav class="flex-1 space-y-6">
-        <!-- User Section -->
-        <div>
+      <nav class="flex-1 space-y-2">
+        {#if adminMode && user.role === 'admin'}
+          <button
+            onclick={exitAdminMode}
+            class="mb-3 flex w-full items-center gap-2 rounded-xl border border-slate-700/80 bg-slate-900/70 px-3.5 py-2 text-xs font-semibold text-slate-300 hover:border-[#06B6D4]/50 hover:text-white"
+          >
+            ← Retour Espace Utilisateur
+          </button>
+
+          <div class="mb-2 flex items-center justify-between px-3">
+            <span class="text-[10px] font-bold uppercase tracking-[0.18em] text-[#F97316]">
+              Administration
+            </span>
+            <span class="rounded bg-[#F97316]/20 px-1.5 py-0.5 text-[9px] font-extrabold text-[#F97316]">
+              ADMIN
+            </span>
+          </div>
+
+          <button
+            onclick={() => {
+              tab = 'admin';
+              selectedServer = null;
+            }}
+            class="flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-semibold transition {tab ===
+            'admin'
+              ? 'bg-gradient-to-r from-[#F97316]/25 to-[#EF4444]/10 text-white border border-[#F97316]/50 shadow-[0_0_20px_-6px_rgba(249,115,22,0.55)]'
+              : 'text-slate-300 hover:bg-slate-800/60 hover:text-white'}"
+          >
+            <span class="flex items-center gap-2.5">
+              <span class="h-2 w-2 rounded-full bg-[#F97316]"></span>
+              Cluster & Utilisateurs
+            </span>
+          </button>
+
+          <button
+            onclick={() => {
+              tab = 'nodes';
+              selectedServer = null;
+            }}
+            class="flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-semibold transition {tab ===
+            'nodes'
+              ? 'bg-gradient-to-r from-[#06B6D4]/25 to-cyan-600/10 text-white border border-[#06B6D4]/50 shadow-[0_0_20px_-6px_rgba(6,182,212,0.55)]'
+              : 'text-slate-300 hover:bg-slate-800/60 hover:text-white'}"
+          >
+            <span class="flex items-center gap-2.5">
+              <span class="h-2 w-2 rounded-full bg-[#06B6D4]"></span>
+              Nœuds Multi-VPS
+            </span>
+            <span class="rounded-md bg-[#06B6D4]/20 px-2 py-0.5 font-mono text-xs text-[#06B6D4]">
+              {nodes.length}
+            </span>
+          </button>
+
+          <button
+            onclick={() => {
+              tab = 'eggs';
+              selectedServer = null;
+            }}
+            class="flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-semibold transition {tab ===
+            'eggs'
+              ? 'bg-gradient-to-r from-[#EF4444]/25 to-[#F97316]/10 text-white border border-[#EF4444]/50'
+              : 'text-slate-300 hover:bg-slate-800/60 hover:text-white'}"
+          >
+            <span class="flex items-center gap-2.5">
+              <span class="h-2 w-2 rounded-full bg-[#EF4444]"></span>
+              Modèles / Eggs
+            </span>
+            <span class="rounded-md bg-[#EF4444]/20 px-2 py-0.5 font-mono text-xs text-[#EF4444]">
+              {eggs.length}
+            </span>
+          </button>
+        {:else}
           <div class="mb-2 px-3 text-[10px] font-bold uppercase tracking-[0.18em] text-slate-500">
             Mon Espace
           </div>
-          <div class="space-y-1.5">
-            <button
-              onclick={() => {
-                tab = 'servers';
-                selectedServer = null;
-              }}
-              class="flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-semibold transition {tab ===
-              'servers'
-                ? 'bg-gradient-to-r from-[#F97316]/25 to-[#EF4444]/10 text-white border border-[#F97316]/40 shadow-[0_0_20px_-6px_rgba(249,115,22,0.5)]'
-                : 'text-slate-400 hover:bg-slate-800/60 hover:text-white'}"
-            >
-              <span class="flex items-center gap-2.5">
-                <span class="h-2 w-2 rounded-full bg-[#F97316]"></span>
-                Mes Serveurs
-              </span>
-              <span class="rounded-md bg-[#F97316]/20 px-2 py-0.5 font-mono text-xs text-[#F97316]">
-                {servers.length}
-              </span>
-            </button>
 
-            <button
-              onclick={() => {
-                tab = 'security';
-                selectedServer = null;
-              }}
-              class="flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-semibold transition {tab ===
-              'security'
-                ? 'bg-gradient-to-r from-emerald-500/20 to-cyan-500/10 text-white border border-emerald-500/40'
-                : 'text-slate-400 hover:bg-slate-800/60 hover:text-white'}"
-            >
-              <span class="flex items-center gap-2.5">
-                <span class="h-2 w-2 rounded-full bg-emerald-400"></span>
-                Sécurité & 2FA
-              </span>
-              {#if user.totp_enabled}
-                <span class="rounded bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-bold text-emerald-300">ON</span>
-              {/if}
-            </button>
-          </div>
-        </div>
-
-        <!-- Admin Section -->
-        {#if user.role === 'admin'}
-          <div>
-            <div class="mb-2 flex items-center justify-between px-3">
-              <span class="text-[10px] font-bold uppercase tracking-[0.18em] text-[#F97316]">
-                Administration
-              </span>
-              <span class="rounded bg-[#F97316]/20 px-1.5 py-0.5 text-[9px] font-extrabold text-[#F97316]">
-                ADMIN
-              </span>
-            </div>
-            <div class="space-y-1.5">
-              <button
-                onclick={() => {
-                  tab = 'admin';
-                  selectedServer = null;
-                }}
-                class="flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-semibold transition {tab ===
-                'admin'
-                  ? 'bg-gradient-to-r from-[#F97316]/25 via-[#EF4444]/15 to-[#06B6D4]/20 text-white border border-[#F97316]/50 shadow-[0_0_24px_-6px_rgba(249,115,22,0.55)]'
-                  : 'text-slate-300 hover:bg-slate-800/60 hover:text-white'}"
-              >
-                <span class="flex items-center gap-2.5">
-                  <span class="h-2 w-2 rounded-full bg-gradient-to-r from-[#F97316] to-[#06B6D4]"></span>
-                  Panel Admin
-                </span>
-                <span class="text-[10px] font-bold text-[#06B6D4]">CLUSTER</span>
-              </button>
-
-              <button
-                onclick={() => {
-                  tab = 'nodes';
-                  selectedServer = null;
-                }}
-                class="flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-semibold transition {tab ===
-                'nodes'
-                  ? 'bg-gradient-to-r from-[#06B6D4]/25 to-blue-500/10 text-white border border-[#06B6D4]/45 shadow-[0_0_20px_-6px_rgba(6,182,212,0.5)]'
-                  : 'text-slate-400 hover:bg-slate-800/60 hover:text-white'}"
-              >
-                <span class="flex items-center gap-2.5">
-                  <span class="h-2 w-2 rounded-full bg-[#06B6D4]"></span>
-                  Nœuds Multi-VPS
-                </span>
-                <span class="rounded-md bg-[#06B6D4]/20 px-2 py-0.5 font-mono text-xs text-[#06B6D4]">
-                  {nodes.length}
-                </span>
-              </button>
-
-              <button
-                onclick={() => {
-                  tab = 'eggs';
-                  selectedServer = null;
-                }}
-                class="flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-semibold transition {tab ===
-                'eggs'
-                  ? 'bg-gradient-to-r from-violet-500/25 to-[#06B6D4]/10 text-white border border-violet-500/45'
-                  : 'text-slate-400 hover:bg-slate-800/60 hover:text-white'}"
-              >
-                <span class="flex items-center gap-2.5">
-                  <span class="h-2 w-2 rounded-full bg-violet-400"></span>
-                  Modèles / Eggs
-                </span>
-                <span class="rounded-md bg-violet-500/20 px-2 py-0.5 font-mono text-xs text-violet-300">
-                  {eggs.length}
-                </span>
-              </button>
-            </div>
-          </div>
+          <button
+            onclick={() => {
+              tab = 'servers';
+              selectedServer = null;
+            }}
+            class="flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-semibold transition {tab ===
+            'servers'
+              ? 'bg-gradient-to-r from-[#F97316]/25 to-[#EF4444]/10 text-white border border-[#F97316]/45 shadow-[0_0_20px_-6px_rgba(249,115,22,0.5)]'
+              : 'text-slate-400 hover:bg-slate-800/60 hover:text-white'}"
+          >
+            <span class="flex items-center gap-2.5">
+              <span class="h-2 w-2 rounded-full bg-[#F97316]"></span>
+              Mes Serveurs
+            </span>
+            <span class="rounded-md bg-[#F97316]/20 px-2 py-0.5 font-mono text-xs text-[#F97316]">
+              {servers.length}
+            </span>
+          </button>
         {/if}
       </nav>
 
-      <!-- Profile Footer -->
-      <div class="kestrel-card mt-4 rounded-xl p-3">
-        <div class="flex items-center justify-between gap-2">
+      <!-- Bottom-Left Profile Trigger + Popup Menu -->
+      <div class="relative mt-4">
+        {#if profileMenuOpen}
+          <div class="kestrel-card absolute bottom-full left-0 right-0 z-30 mb-2 overflow-hidden rounded-xl border-[#F97316]/35 p-1.5 shadow-2xl">
+            <button
+              onclick={openProfile}
+              class="flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-left text-xs font-semibold text-slate-200 hover:bg-[#06B6D4]/15 hover:text-[#06B6D4]"
+            >
+              <span>Mon Profil</span>
+              <span class="text-[10px] text-slate-500">Logo · MDP · 2FA</span>
+            </button>
+
+            {#if user.role === 'admin'}
+              <button
+                onclick={enterAdminMode}
+                class="flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-left text-xs font-semibold text-[#F97316] hover:bg-[#F97316]/15"
+              >
+                <span>Côté Admin</span>
+                <span class="rounded bg-[#F97316]/20 px-1.5 py-0.5 text-[9px] font-extrabold">ADMIN</span>
+              </button>
+            {/if}
+
+            <div class="my-1 border-t border-slate-800"></div>
+
+            <button
+              onclick={logout}
+              class="flex w-full items-center rounded-lg px-3 py-2 text-left text-xs font-semibold text-red-400 hover:bg-red-500/15"
+            >
+              Déconnexion
+            </button>
+          </div>
+        {/if}
+
+        <button
+          onclick={() => (profileMenuOpen = !profileMenuOpen)}
+          class="kestrel-card flex w-full items-center justify-between rounded-xl p-3 text-left transition hover:border-[#F97316]/50"
+        >
           <div class="flex items-center gap-2.5">
-            <div class="flex h-9 w-9 items-center justify-center rounded-lg bg-gradient-to-br from-[#F97316] to-[#EF4444] text-xs font-extrabold uppercase text-white">
-              {user.username.slice(0, 2)}
-            </div>
+            {#if user.avatar_url}
+              <img
+                src={user.avatar_url}
+                alt={user.username}
+                class="h-9 w-9 rounded-lg border border-[#F97316]/40 object-cover"
+              />
+            {:else}
+              <div class="flex h-9 w-9 items-center justify-center rounded-lg bg-gradient-to-br from-[#F97316] to-[#EF4444] text-xs font-extrabold uppercase text-white">
+                {user.username.slice(0, 2)}
+              </div>
+            {/if}
             <div>
               <div class="text-xs font-bold text-white">{user.username}</div>
-              <div class="text-[10px] font-bold uppercase tracking-wider text-[#F97316]">
+              <div class="text-[10px] font-bold uppercase tracking-wider text-[#06B6D4]">
                 {user.role}
               </div>
             </div>
           </div>
-          <button
-            onclick={logout}
-            class="rounded-lg border border-slate-700/80 bg-slate-900/80 px-2.5 py-1.5 text-[11px] font-semibold text-slate-300 hover:border-red-500/50 hover:text-red-400"
-          >
-            Quitter
-          </button>
-        </div>
+          <span class="text-xs text-slate-400">{profileMenuOpen ? '▾' : '▴'}</span>
+        </button>
       </div>
     </aside>
 
@@ -295,17 +340,21 @@
           onBack={() => (selectedServer = null)}
           onRefresh={refreshAll}
         />
-      {:else if tab === 'admin' && user.role === 'admin'}
-        <AdminView currentUser={user} onNavigate={(t) => (tab = t)} />
-      {:else if tab === 'nodes'}
+      {:else if tab === 'profile'}
+        <ProfileView {user} onUserUpdated={(u) => (user = u)} />
+      {:else if adminMode && user.role === 'admin' && tab === 'admin'}
+        <AdminView
+          currentUser={user}
+          onNavigate={(t) => (tab = t)}
+          onUserUpdated={(u) => (user = u)}
+        />
+      {:else if adminMode && user.role === 'admin' && tab === 'nodes'}
         <NodesView {nodes} onRefresh={refreshAll} />
-      {:else if tab === 'eggs'}
+      {:else if adminMode && user.role === 'admin' && tab === 'eggs'}
         <EggsView {eggs} onRefresh={refreshAll} />
-      {:else if tab === 'security'}
-        <SecurityView {user} onUserUpdated={(u) => (user = u)} />
       {:else}
         <div class="space-y-6">
-          <!-- Vibrant Hero Banner -->
+          <!-- Vibrant Hero Banner (100% Kestrel Orange + Cyan) -->
           <div class="kestrel-hero rounded-2xl p-6">
             <div class="flex flex-wrap items-center justify-between gap-4">
               <div>
@@ -320,44 +369,34 @@
                   Pilotez vos instances en temps réel avec console ultra-fluide, sauvegardes et isolation stricte.
                 </p>
               </div>
-              <div class="flex flex-wrap items-center gap-2.5">
-                {#if user.role === 'admin'}
-                  <button
-                    onclick={() => (tab = 'admin')}
-                    class="kestrel-btn-cyan rounded-xl px-4 py-2.5 text-xs"
-                  >
-                    Ouvrir le Panel Admin
-                  </button>
-                {/if}
-                <button
-                  onclick={() => (showCreateServer = !showCreateServer)}
-                  class="kestrel-btn-primary rounded-xl px-4 py-2.5 text-xs"
-                >
-                  + Nouveau serveur
-                </button>
-              </div>
+              <button
+                onclick={() => (showCreateServer = !showCreateServer)}
+                class="kestrel-btn-primary rounded-xl px-4 py-2.5 text-xs"
+              >
+                + Nouveau serveur
+              </button>
             </div>
             <div class="kestrel-gradient-bar mt-5 h-1 w-full rounded-full opacity-80"></div>
           </div>
 
-          <!-- Colorful Stat Strip -->
+          <!-- Pure Kestrel Core Palette Stat Strip -->
           <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <div class="kestrel-card-orange rounded-2xl p-4">
-              <div class="text-[11px] font-bold uppercase tracking-wider text-orange-300">Instances actives</div>
+              <div class="text-[11px] font-bold uppercase tracking-wider text-[#F97316]">Instances actives</div>
               <div class="mt-1.5 flex items-baseline gap-2">
                 <span class="text-2xl font-black text-white">{runningServers}</span>
                 <span class="text-xs text-slate-400">/ {servers.length} serveurs</span>
               </div>
             </div>
             <div class="kestrel-card-cyan rounded-2xl p-4">
-              <div class="text-[11px] font-bold uppercase tracking-wider text-cyan-300">Nœuds connectés</div>
+              <div class="text-[11px] font-bold uppercase tracking-wider text-[#06B6D4]">Nœuds disponibles</div>
               <div class="mt-1.5 flex items-baseline gap-2">
                 <span class="text-2xl font-black text-white">{onlineNodes}</span>
                 <span class="text-xs text-slate-400">/ {nodes.length} machines VPS</span>
               </div>
             </div>
-            <div class="kestrel-card-violet rounded-2xl p-4">
-              <div class="text-[11px] font-bold uppercase tracking-wider text-violet-300">Modèles / Eggs prêts</div>
+            <div class="kestrel-card-coral rounded-2xl p-4">
+              <div class="text-[11px] font-bold uppercase tracking-wider text-[#EF4444]">Modèles / Eggs prêts</div>
               <div class="mt-1.5 flex items-baseline gap-2">
                 <span class="text-2xl font-black text-white">{eggs.length}</span>
                 <span class="text-xs text-slate-400">templates disponibles</span>
@@ -372,7 +411,7 @@
           {/if}
 
           {#if showCreateServer}
-            <form onsubmit={createServer} class="kestrel-card grid grid-cols-1 gap-4 rounded-2xl border-[#F97316]/30 p-5 md:grid-cols-3">
+            <form onsubmit={createServer} class="kestrel-card grid grid-cols-1 gap-4 rounded-2xl border-[#F97316]/35 p-5 md:grid-cols-3">
               <div>
                 <label class="mb-1 block text-xs text-slate-300" for="srv-name">Nom du serveur</label>
                 <input id="srv-name" bind:value={srvName} required placeholder="Minecraft Survie" class="w-full rounded-lg border border-slate-700 bg-[#0B0F17] px-3 py-2 text-sm text-white" />
@@ -435,7 +474,7 @@
                   <span
                     class="rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase {server.state ===
                     'running'
-                      ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                      ? 'bg-[#06B6D4]/20 text-[#06B6D4] border border-[#06B6D4]/40'
                       : 'bg-slate-800 text-slate-400 border border-slate-700'}"
                   >
                     {server.state}
@@ -443,46 +482,22 @@
                 </div>
 
                 <div class="mt-4 flex items-center justify-between border-t border-slate-800 pt-3 font-mono text-xs text-slate-300">
-                  <span class="text-orange-300">CPU {server.limits.cpu_percent}%</span>
-                  <span class="text-cyan-300">RAM {server.limits.memory_mb} MiB</span>
-                  <span class="font-sans font-semibold text-[#06B6D4] group-hover:translate-x-0.5 transition">
+                  <span class="text-[#F97316]">CPU {server.limits.cpu_percent}%</span>
+                  <span class="text-[#06B6D4]">RAM {server.limits.memory_mb} MiB</span>
+                  <span class="font-sans font-semibold text-white group-hover:text-[#F97316] transition">
                     Gérer →
                   </span>
                 </div>
               </button>
             {:else}
-              <!-- Rich 3-step Quickstart Onboarding -->
-              <div class="kestrel-card col-span-full rounded-2xl p-6">
-                <div class="mb-5 text-center">
-                  <h3 class="text-base font-bold text-white">Prêt à lancer votre premier serveur ?</h3>
-                  <p class="mt-1 text-xs text-slate-400">Suivez ces 3 étapes rapides pour démarrer votre infrastructure Kestrel Core.</p>
-                </div>
-                <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
-                  <button
-                    onclick={() => (tab = 'nodes')}
-                    class="kestrel-card-cyan rounded-xl p-4 text-left transition hover:scale-[1.01]"
-                  >
-                    <div class="text-xs font-extrabold uppercase text-[#06B6D4]">Étape 1</div>
-                    <div class="mt-1 font-bold text-white">Connecter un nœud VPS</div>
-                    <p class="mt-1 text-xs text-slate-400">Ajoutez votre machine et récupérez la config <code class="text-cyan-300">kestreld.toml</code>.</p>
-                  </button>
-                  <button
-                    onclick={() => (tab = 'eggs')}
-                    class="kestrel-card-violet rounded-xl p-4 text-left transition hover:scale-[1.01]"
-                  >
-                    <div class="text-xs font-extrabold uppercase text-violet-300">Étape 2</div>
-                    <div class="mt-1 font-bold text-white">Choisir ou importer un Egg</div>
-                    <p class="mt-1 text-xs text-slate-400">{eggs.length} modèles déjà prêts (Minecraft, Node.js, Python) ou import JSON.</p>
-                  </button>
-                  <button
-                    onclick={() => (showCreateServer = true)}
-                    class="kestrel-card-orange rounded-xl p-4 text-left transition hover:scale-[1.01]"
-                  >
-                    <div class="text-xs font-extrabold uppercase text-[#F97316]">Étape 3</div>
-                    <div class="mt-1 font-bold text-white">Déployer un serveur</div>
-                    <p class="mt-1 text-xs text-slate-400">Lancez votre conteneur isolé avec console live et sauvegardes.</p>
-                  </button>
-                </div>
+              <div class="kestrel-card col-span-full rounded-2xl p-8 text-center">
+                <h3 class="text-base font-bold text-white">Aucun serveur déployé pour le moment</h3>
+                <p class="mt-1 text-xs text-slate-400">
+                  Cliquez sur <strong class="text-[#F97316]">+ Nouveau serveur</strong> pour lancer votre première instance
+                  {#if user.role === 'admin'}
+                    , ou cliquez sur votre profil en bas à gauche pour ouvrir le <strong class="text-[#06B6D4]">Côté Admin</strong> et configurer vos nœuds VPS.
+                  {/if}
+                </p>
               </div>
             {/each}
           </div>

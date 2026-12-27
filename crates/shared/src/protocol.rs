@@ -87,6 +87,24 @@ pub struct UserPublic {
     pub email: String,
     pub role: String,
     pub totp_enabled: bool,
+    pub avatar_url: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UpdateProfileRequest {
+    pub username: Option<String>,
+    pub avatar_url: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ChangePasswordRequest {
+    pub current_password: String,
+    pub new_password: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AdminUpdateEmailRequest {
+    pub email: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
