@@ -1,0 +1,10 @@
+/target
+**/*.rs.bk
+*.pdb
+*.db
+*.db-shm
+*.db-wal
+.env
+kestreld.toml
+kestrel-panel.toml
+data/

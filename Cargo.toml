@@ -1,0 +1,59 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/shared",
+    "crates/daemon",
+    "crates/panel",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+authors = ["Gizmo-Fps"]
+repository = "https://github.com/Gizmo-Fps/kestrel-core"
+
+[workspace.dependencies]
+# Async & Web
+tokio = { version = "1", features = ["full"] }
+axum = { version = "0.8", features = ["ws", "macros"] }
+tower = "0.5"
+tower-http = { version = "0.6", features = ["trace", "cors"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+futures-util = "0.3"
+
+# Serialization & Config
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.8"
+
+# Security & Crypto
+hmac = "0.12"
+sha2 = "0.10"
+hex = "0.4"
+subtle = "2.6"
+jsonwebtoken = "9"
+rand = "0.8"
+
+# IDs, Time, Errors & Logging
+uuid = { version = "1", features = ["v4", "serde"] }
+chrono = { version = "0.4", features = ["serde"] }
+thiserror = "2"
+anyhow = "1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+# Database & Containers
+sqlx = { version = "0.8", features = ["runtime-tokio-rustls", "sqlite", "chrono", "uuid"] }
+bollard = "0.18"
+sysinfo = "0.33"
+
+# Internal crates
+kestrel-shared = { path = "crates/shared" }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"

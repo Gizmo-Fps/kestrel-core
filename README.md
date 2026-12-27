@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Statut-En%20pr%C3%A9paration-F97316?style=for-the-badge" alt="Statut" />
+  <img src="https://img.shields.io/badge/Statut-Phase%201%20Termin%C3%A9e-F97316?style=for-the-badge" alt="Statut" />
   <img src="https://img.shields.io/badge/Mode-Multi--N%C5%93uds-06B6D4?style=for-the-badge" alt="Multi-Nœuds" />
   <img src="https://img.shields.io/badge/Usage-Perso%20%26%20Communautaire-0B0F17?style=for-the-badge" alt="Usage" />
 </p>
@@ -63,9 +63,9 @@ Pensé aussi bien pour un **usage personnel** que pour les **communautés**, Kes
 ### Phase 1 — Cœur & Gestion des Nœuds
 | Étape | État |
 | :--- | :---: |
-| Liaison sécurisée entre le panneau et les nœuds (multi-VPS) | ⚪ À venir |
-| Cycle de vie des serveurs (création, démarrage, arrêt, redémarrage) | ⚪ À venir |
-| Isolation stricte et gestion des limites de ressources (CPU, RAM, disque) | ⚪ À venir |
+| Liaison sécurisée entre le panneau et les nœuds (multi-VPS) | 🟢 Terminé |
+| Cycle de vie des serveurs (création, démarrage, arrêt, redémarrage) | 🟢 Terminé |
+| Isolation stricte et gestion des limites de ressources (CPU, RAM, disque) | 🟢 Terminé |
 
 ### Phase 2 — Tableau de Bord & Temps Réel
 | Étape | État |

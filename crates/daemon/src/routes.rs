@@ -1,0 +1,143 @@
+use axum::{
+    extract::{Path, State},
+    http::StatusCode,
+    middleware,
+    response::IntoResponse,
+    routing::{delete, get, post},
+    Json, Router,
+};
+use kestrel_shared::{
+    node::NodeSystemInfo,
+    protocol::{
+        ApiErrorResponse, DaemonHealthResponse, DaemonPowerRequest, DaemonServerCreateRequest,
+        DaemonServerStatusResponse, DaemonSystemResponse,
+    },
+    server::ServerState,
+};
+use std::sync::Arc;
+use sysinfo::System;
+use uuid::Uuid;
+
+use crate::{auth::require_panel_hmac, state::DaemonState};
+
+pub fn build_router(state: Arc<DaemonState>) -> Router {
+    let protected = Router::new()
+        .route("/api/system", get(get_system_info))
+        .route("/api/servers", post(create_server))
+        .route("/api/servers/{id}", get(get_server_status))
+        .route("/api/servers/{id}", delete(delete_server))
+        .route("/api/servers/{id}/power", post(power_server))
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
+            require_panel_hmac,
+        ));
+
+    Router::new()
+        .route("/health", get(health))
+        .merge(protected)
+        .with_state(state)
+}
+
+async fn health(State(state): State<Arc<DaemonState>>) -> Json<DaemonHealthResponse> {
+    let (docker_connected, _) = state.docker.is_connected().await;
+    Json(DaemonHealthResponse {
+        ok: true,
+        node_id: state.config.node_id,
+        version: env!("CARGO_PKG_VERSION").to_string(),
+        docker_connected,
+    })
+}
+
+async fn get_system_info(State(state): State<Arc<DaemonState>>) -> Json<DaemonSystemResponse> {
+    let mut sys = System::new_all();
+    sys.refresh_memory();
+    sys.refresh_cpu_all();
+
+    let (docker_connected, docker_version) = state.docker.is_connected().await;
+
+    let info = NodeSystemInfo {
+        hostname: System::host_name().unwrap_or_else(|| "unknown".into()),
+        os_name: System::long_os_version().unwrap_or_else(|| std::env::consts::OS.into()),
+        kernel_version: System::kernel_version().unwrap_or_else(|| "unknown".into()),
+        cpu_cores: sys.cpus().len(),
+        total_memory_mb: sys.total_memory() / (1024 * 1024),
+        used_memory_mb: sys.used_memory() / (1024 * 1024),
+        docker_connected,
+        docker_version,
+        daemon_version: env!("CARGO_PKG_VERSION").to_string(),
+    };
+
+    Json(DaemonSystemResponse {
+        node_id: state.config.node_id,
+        system: info,
+    })
+}
+
+async fn create_server(
+    State(state): State<Arc<DaemonState>>,
+    Json(payload): Json<DaemonServerCreateRequest>,
+) -> impl IntoResponse {
+    match state.docker.create_server(&payload.spec).await {
+        Ok(container_id) => (
+            StatusCode::CREATED,
+            Json(DaemonServerStatusResponse {
+                server_id: payload.spec.id,
+                state: ServerState::Offline,
+                container_id: Some(container_id),
+            }),
+        )
+            .into_response(),
+        Err(err) => api_error(StatusCode::INTERNAL_SERVER_ERROR, err.to_string()),
+    }
+}
+
+async fn get_server_status(
+    State(state): State<Arc<DaemonState>>,
+    Path(id): Path<Uuid>,
+) -> impl IntoResponse {
+    match state.docker.inspect_state(id).await {
+        Ok((server_state, container_id)) => (
+            StatusCode::OK,
+            Json(DaemonServerStatusResponse {
+                server_id: id,
+                state: server_state,
+                container_id,
+            }),
+        )
+            .into_response(),
+        Err(err) => api_error(StatusCode::NOT_FOUND, err.to_string()),
+    }
+}
+
+async fn power_server(
+    State(state): State<Arc<DaemonState>>,
+    Path(id): Path<Uuid>,
+    Json(payload): Json<DaemonPowerRequest>,
+) -> impl IntoResponse {
+    match state.docker.power_action(id, payload.action).await {
+        Ok(new_state) => (
+            StatusCode::OK,
+            Json(DaemonServerStatusResponse {
+                server_id: id,
+                state: new_state,
+                container_id: None,
+            }),
+        )
+            .into_response(),
+        Err(err) => api_error(StatusCode::BAD_GATEWAY, err.to_string()),
+    }
+}
+
+async fn delete_server(
+    State(state): State<Arc<DaemonState>>,
+    Path(id): Path<Uuid>,
+) -> impl IntoResponse {
+    match state.docker.delete_server(id).await {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(err) => api_error(StatusCode::INTERNAL_SERVER_ERROR, err.to_string()),
+    }
+}
+
+fn api_error(status: StatusCode, msg: String) -> axum::response::Response {
+    (status, Json(ApiErrorResponse { error: msg })).into_response()
+}
