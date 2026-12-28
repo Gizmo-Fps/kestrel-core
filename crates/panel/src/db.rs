@@ -323,6 +323,24 @@ impl Database {
         .execute(&self.pool)
         .await?;
 
+        sqlx::query(
+            r#"
+            CREATE TABLE IF NOT EXISTS server_subdomains (
+                id TEXT PRIMARY KEY NOT NULL,
+                server_id TEXT UNIQUE NOT NULL,
+                subdomain TEXT NOT NULL,
+                domain TEXT NOT NULL,
+                fqdn TEXT UNIQUE NOT NULL,
+                target_ip TEXT NOT NULL,
+                target_port INTEGER NOT NULL,
+                created_at TEXT NOT NULL,
+                FOREIGN KEY (server_id) REFERENCES servers(id) ON DELETE CASCADE
+            );
+            "#,
+        )
+        .execute(&self.pool)
+        .await?;
+
         self.seed_default_eggs().await?;
         Ok(())
     }
@@ -1267,6 +1285,73 @@ impl Database {
             .execute(&self.pool)
             .await?;
         Ok(res.rows_affected())
+    }
+
+    // ---- Server Subdomains (Cloudflare SRV / Phase 10) ----
+
+    pub async fn upsert_server_subdomain(
+        &self,
+        server_id: Uuid,
+        subdomain: &str,
+        domain: &str,
+        target_ip: &str,
+        target_port: u16,
+    ) -> Result<serde_json::Value> {
+        let id = Uuid::new_v4();
+        let fqdn = format!("{}.{}", subdomain, domain);
+        let now = Utc::now().to_rfc3339();
+        sqlx::query(
+            r#"
+            INSERT INTO server_subdomains (id, server_id, subdomain, domain, fqdn, target_ip, target_port, created_at)
+            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+            ON CONFLICT(server_id) DO UPDATE SET
+                subdomain = excluded.subdomain,
+                domain = excluded.domain,
+                fqdn = excluded.fqdn,
+                target_ip = excluded.target_ip,
+                target_port = excluded.target_port
+            "#,
+        )
+        .bind(id.to_string())
+        .bind(server_id.to_string())
+        .bind(subdomain)
+        .bind(domain)
+        .bind(&fqdn)
+        .bind(target_ip)
+        .bind(target_port as i64)
+        .bind(&now)
+        .execute(&self.pool)
+        .await?;
+
+        Ok(serde_json::json!({
+            "server_id": server_id,
+            "subdomain": subdomain,
+            "domain": domain,
+            "fqdn": fqdn,
+            "target_ip": target_ip,
+            "target_port": target_port,
+        }))
+    }
+
+    pub async fn get_server_subdomain(&self, server_id: Uuid) -> Result<Option<serde_json::Value>> {
+        let row = sqlx::query(
+            "SELECT server_id, subdomain, domain, fqdn, target_ip, target_port FROM server_subdomains WHERE server_id = ?1",
+        )
+        .bind(server_id.to_string())
+        .fetch_optional(&self.pool)
+        .await?;
+
+        match row {
+            Some(r) => Ok(Some(serde_json::json!({
+                "server_id": r.try_get::<String, _>("server_id")?,
+                "subdomain": r.try_get::<String, _>("subdomain")?,
+                "domain": r.try_get::<String, _>("domain")?,
+                "fqdn": r.try_get::<String, _>("fqdn")?,
+                "target_ip": r.try_get::<String, _>("target_ip")?,
+                "target_port": r.try_get::<i64, _>("target_port")?,
+            }))),
+            None => Ok(None),
+        }
     }
 }
 

@@ -599,6 +599,41 @@ export const api = {
         body: JSON.stringify(body),
       }
     ),
+
+  // Phase 10: Staging Clone, Cloudflare DNS/SRV & Live Players
+  cloneServer: (serverId: string, name?: string) =>
+    request<Server>(`/api/servers/${serverId}/clone`, {
+      method: 'POST',
+      body: JSON.stringify({ name: name || null }),
+    }),
+  getCloudflareConfig: () => request<Record<string, unknown>>('/api/admin/cloudflare'),
+  saveCloudflareConfig: (body: Record<string, unknown>) =>
+    request<Record<string, unknown>>('/api/admin/cloudflare', {
+      method: 'PUT',
+      body: JSON.stringify(body),
+    }),
+  getSubdomain: (serverId: string) =>
+    request<{ fqdn: string; subdomain: string; domain: string; target_port: number } | null>(
+      `/api/servers/${serverId}/subdomain`
+    ),
+  createSubdomain: (serverId: string, subdomain: string, port: number) =>
+    request<{ fqdn: string; subdomain: string; domain: string; target_port: number }>(
+      `/api/servers/${serverId}/subdomain`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ subdomain, port }),
+      }
+    ),
+  playerAction: (
+    serverId: string,
+    action: 'kick' | 'ban' | 'whitelist_add' | 'whitelist_remove' | 'say',
+    target: string,
+    reason?: string
+  ) =>
+    request<{ dispatched: boolean; command: string }>(`/api/servers/${serverId}/players/action`, {
+      method: 'POST',
+      body: JSON.stringify({ action, target, reason: reason || null }),
+    }),
 };
 
 export function formatBytes(bytes: number): string {

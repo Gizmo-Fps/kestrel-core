@@ -2,9 +2,16 @@
   import { onMount } from 'svelte';
   import { api, type AuditLogEntry, type WebhookConfig } from '../api';
 
-  let sub = $state<'webhooks' | 's3' | 'oauth' | 'audit'>('webhooks');
+  let sub = $state<'webhooks' | 's3' | 'cloudflare' | 'oauth' | 'audit'>('webhooks');
   let webhooks = $state<WebhookConfig[]>([]);
   let logs = $state<AuditLogEntry[]>([]);
+
+  let cf = $state<Record<string, any>>({
+    enabled: false,
+    zone_id: '',
+    base_domain: '',
+    api_token: '',
+  });
 
   let whName = $state('');
   let whKind = $state<'discord' | 'telegram' | 'generic'>('discord');
@@ -31,16 +38,18 @@
 
   async function refresh() {
     try {
-      const [w, s, o, l] = await Promise.all([
+      const [w, s, o, l, c] = await Promise.all([
         api.listWebhooks(),
         api.getS3Config(),
         api.getOauthConfig(),
         api.listAuditLogs(),
+        api.getCloudflareConfig(),
       ]);
       webhooks = w;
       s3 = s;
       oauth = o;
       logs = l;
+      cf = c;
     } catch (err) {
       error = err instanceof Error ? err.message : String(err);
     }
@@ -92,6 +101,13 @@
     await api.saveOauthConfig(oauth);
     notice = 'Fournisseurs OAuth2 mis à jour.';
   }
+
+  async function saveCloudflare(e: Event) {
+    e.preventDefault();
+    notice = '';
+    await api.saveCloudflareConfig(cf);
+    notice = 'Configuration Cloudflare DNS / SRV enregistrée.';
+  }
 </script>
 
 <div class="space-y-6">
@@ -107,6 +123,7 @@
     {#each [
       ['webhooks', 'Webhooks & Alertes'],
       ['s3', 'Stockage S3 Cloud'],
+      ['cloudflare', 'Cloudflare DNS & Bot'],
       ['oauth', 'OAuth2 (Discord / GitHub)'],
       ['audit', 'Journaux d\'audit'],
     ] as [id, label]}
@@ -169,6 +186,24 @@
         <button type="submit" class="kestrel-btn-primary rounded-xl px-5 py-2 text-xs">Enregistrer S3</button>
       </div>
     </form>
+  {:else if sub === 'cloudflare'}
+    <form onsubmit={saveCloudflare} class="kestrel-card grid grid-cols-1 gap-4 rounded-2xl p-6 md:grid-cols-2">
+      <label class="flex items-center gap-2 text-xs text-slate-200 md:col-span-2">
+        <input type="checkbox" bind:checked={cf.enabled} /> Activer les sous-domaines automatiques Cloudflare (SRV)
+      </label>
+      <input bind:value={cf.base_domain} placeholder="Domaine de base (ex: monserveur.fr)" class="rounded-lg border border-slate-700 bg-[#0B0F17] px-3 py-2 text-xs text-white" />
+      <input bind:value={cf.zone_id} placeholder="Cloudflare Zone ID" class="rounded-lg border border-slate-700 bg-[#0B0F17] px-3 py-2 text-xs text-white" />
+      <input type="password" bind:value={cf.api_token} placeholder="Cloudflare API Token (DNS:Edit)" class="md:col-span-2 rounded-lg border border-slate-700 bg-[#0B0F17] px-3 py-2 text-xs text-white" />
+      <div class="md:col-span-2 flex justify-end">
+        <button type="submit" class="kestrel-btn-cyan rounded-xl px-5 py-2 text-xs">Enregistrer Cloudflare</button>
+      </div>
+    </form>
+    <div class="kestrel-card rounded-2xl p-5 space-y-2 text-xs">
+      <div class="font-bold text-[#F97316]">Bot Discord Compagnon (dossier <code class="text-[#06B6D4]">bot/</code>)</div>
+      <p class="text-slate-400">
+        Générez une clé API <code class="text-[#06B6D4]">kc_...</code> dans votre Profil, puis lancez le bot compagnon pour piloter vos serveurs depuis Discord (<code class="text-white">!kestrel list</code>, <code class="text-white">!kestrel power</code>, <code class="text-white">!kestrel backup</code>).
+      </p>
+    </div>
   {:else if sub === 'oauth'}
     <form onsubmit={saveOauth} class="kestrel-card grid grid-cols-1 gap-4 rounded-2xl p-6 md:grid-cols-2">
       <div class="space-y-2">

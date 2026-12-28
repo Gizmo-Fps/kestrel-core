@@ -132,6 +132,15 @@ Pensé aussi bien pour un **usage personnel** que pour les **communautés**, Kes
 | **Guest Links** : partage temporaire et sécurisé d'une console sans créer de compte | 🟢 Terminé |
 | **Auto-Sleep & Wake-on-Join** + vitrine publique communautaire (`/status`) | 🟢 Terminé |
 
+### Phase 10 — Fonctionnalités Avancées & Écosystème Communautaire
+| Étape | État |
+| :--- | :---: |
+| **Mode Clone / Staging** : dupliquer un serveur en bac à sable isolé en un clic | 🟢 Terminé |
+| **Sous-domaines automatiques** (Cloudflare DNS / SRV) sans exposer IP ni port | 🟢 Terminé |
+| **Modération Joueurs en direct** (whitelist, kick, ban et annonces depuis le panel) | 🟢 Terminé |
+| **Bot Discord compagnon** connecté aux clés API personnelles | 🟢 Terminé |
+| Vérifications automatisées continues à chaque mise à jour | 🟢 Terminé |
+
 ---
 
 <p align="center">

@@ -101,6 +101,20 @@ impl NodeClient {
         Ok(resp.json().await?)
     }
 
+    pub async fn send_command(
+        &self,
+        node: &Node,
+        secret: &str,
+        server_id: Uuid,
+        command: &str,
+    ) -> Result<()> {
+        let path = format!("/api/servers/{}/command", server_id);
+        let body = serde_json::to_vec(&serde_json::json!({ "command": command }))?;
+        self.send_signed(node, secret, Method::POST, &path, body)
+            .await?;
+        Ok(())
+    }
+
     pub async fn delete_server(&self, node: &Node, secret: &str, server_id: Uuid) -> Result<()> {
         let path = format!("/api/servers/{}", server_id);
         self.send_signed(node, secret, Method::DELETE, &path, Vec::new())

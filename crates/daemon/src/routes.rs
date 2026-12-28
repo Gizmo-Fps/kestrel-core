@@ -33,6 +33,7 @@ pub fn build_router(state: Arc<DaemonState>) -> Router {
         .route("/api/servers/{id}", get(get_server_status))
         .route("/api/servers/{id}", delete(delete_server))
         .route("/api/servers/{id}/power", post(power_server))
+        .route("/api/servers/{id}/command", post(send_server_command))
         .route(
             "/api/servers/{id}/files",
             get(list_files).delete(delete_file),
@@ -155,6 +156,29 @@ async fn power_server(
             }),
         )
             .into_response(),
+        Err(err) => api_error(StatusCode::BAD_GATEWAY, err.to_string()),
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct CommandRequest {
+    command: String,
+}
+
+async fn send_server_command(
+    State(state): State<Arc<DaemonState>>,
+    Path(id): Path<Uuid>,
+    Json(payload): Json<CommandRequest>,
+) -> impl IntoResponse {
+    let cmd = payload.command.trim();
+    if cmd.is_empty() || cmd.len() > 1024 {
+        return api_error(
+            StatusCode::BAD_REQUEST,
+            "command must be between 1 and 1024 chars".to_string(),
+        );
+    }
+    match state.docker.send_command(id, cmd).await {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
         Err(err) => api_error(StatusCode::BAD_GATEWAY, err.to_string()),
     }
 }

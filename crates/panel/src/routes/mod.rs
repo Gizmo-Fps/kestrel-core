@@ -5,6 +5,7 @@ pub mod eggs;
 pub mod files;
 pub mod innovations;
 pub mod nodes;
+pub mod phase10;
 pub mod servers;
 
 use axum::{http::StatusCode, middleware, response::IntoResponse, routing::get, Json, Router};
@@ -36,6 +37,7 @@ pub fn build_router(state: Arc<PanelState>) -> Router {
         .merge(admin::router())
         .merge(ecosystem::router())
         .merge(innovations::protected_router())
+        .merge(phase10::router())
         .layer(middleware::from_fn_with_state(
             state.clone(),
             require_panel_auth,
